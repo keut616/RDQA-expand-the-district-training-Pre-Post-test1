@@ -1,0 +1,1088 @@
+<!DOCTYPE html>
+<html lang="lo">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ລະບົບວິເຄາະຜົນການທົດສອບ (Pre/Post Test Dashboard)</title>
+    
+    <!-- React & ReactDOM -->
+    <script src="https://unpkg.com/react@18/umd/react.production.min.js" crossorigin></script>
+    <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js" crossorigin></script>
+    
+    <!-- Babel for JSX -->
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- SheetJS for Excel parsing -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    
+    <!-- Recharts -->
+    <script src="https://unpkg.com/prop-types/prop-types.min.js"></script>
+    <script src="https://unpkg.com/recharts@2.1.12/umd/Recharts.js"></script>
+
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+Lao:wght@300;400;500;600;700&display=swap');
+        body {
+            font-family: 'Noto Sans Lao', sans-serif;
+            background-color: #f3f4f6;
+        }
+        /* Custom Scrollbar for tables */
+        .custom-scrollbar::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        .custom-scrollbar::-webkit-scrollbar-track {
+            background: #f1f1f1; 
+        }
+        .custom-scrollbar::-webkit-scrollbar-thumb {
+            background: #cbd5e1; 
+            border-radius: 10px;
+        }
+        .custom-scrollbar::-webkit-scrollbar-thumb:hover {
+            background: #94a3b8; 
+        }
+    </style>
+</head>
+<body>
+    <div id="root"></div>
+
+    <script type="text/babel">
+        const { useState, useEffect, useMemo, useRef } = React;
+        const { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer } = window.Recharts;
+
+        // Gemini API Configuration (The environment will provide the key)
+        const apiKey = ""; 
+
+        // ວັດຈະນານຸກົມ (Dictionary) ສຳລັບ 2 ພາສາ
+        const translations = {
+            lo: {
+                appTitleDefault: "Pre- and Post-Test analysis",
+                exportBtn: "Export Report (.doc)",
+                exportExcelBtn: "ສົ່ງອອກ Excel (.xlsx)",
+                clearBtn: "ລຶບຂໍ້ມູນ (Clear)",
+                provinceLabel: "ແຂວງ:",
+                allProvinces: "-- ທັງໝົດ (All) --",
+                startAnalysis: "ເລີ່ມຕົ້ນການວິເຄາະ",
+                uploadDesc: "ກະລຸນາອັບໂຫຼດໄຟລ໌ Excel (.xlsx, .xls) ຂອງແບບທົດສອບ Pre/Post-test ຂອງທ່ານລົງໃນນີ້.",
+                uploadBtn: "ອັບໂຫຼດໄຟລ໌ Excel",
+                totalParticipants: "ຜູ້ເຂົ້າຮ່ວມທັງໝົດ",
+                times: "ຄັ້ງ",
+                genderRatio: "ອັດຕາສ່ວນ ຍິງ/ຊາຍ",
+                genderDesc: "ຍິງ / ຊາຍ (ຈາກຂໍ້ມູນທັງໝົດ)",
+                avgPre: "ຄະແນນສະເລ່ຍ (ກ່ອນອົບຮົມ)",
+                avgPreSub: "Pre-test Average Score",
+                avgPost: "ຄະແນນສະເລ່ຍ (ຫຼັງອົບຮົມ)",
+                increased: "ເພີ່ມຂຶ້ນ",
+                qTableTitle: "ອັດຕາການຕອບຖືກແຕ່ລະຄຳຖາມ (Pre vs Post)",
+                translateLoading: "ກຳລັງແປຄຳຖາມ...",
+                code: "ລະຫັດ",
+                qTopic: "ຫົວຂໍ້ຄຳຖາມ",
+                improvement: "ພັດທະນາການ",
+                aiTitle: "ວິເຄາະຈຸດອ່ອນ ດ້ວຍ Gemini AI",
+                aiDesc: "ຫົວຂໍ້ທີ່ຜູ້ເຂົ້າຮ່ວມຍັງມີຄວາມເຂົ້າໃຈໜ້ອຍທີ່ສຸດ ຫຼັງຈາກການອົບຮົມ",
+                customPromptLabel: "ຄຳແນະນຳເພີ່ມເຕີມສຳລັບ AI (ທາງເລືອກ):",
+                customPromptPlaceholder: "ເຊັ່ນ: ໃຫ້ເນັ້ນໃສ່ການສອນແບບປະຕິບັດຕົວຈິງ...",
+                generateAiBtn: "ສ້າງຄຳແນະນຳ (Generate Advice)",
+                aiLoading: "ກຳລັງວິເຄາະຂໍ້ມູນ ແລະ ແປພາສາ...",
+                aiError: "ບໍ່ສາມາດດຶງຂໍ້ມູນຈາກ AI ໄດ້ໃນຂະນະນີ້. ກະລຸນາລອງໃໝ່ພາຍຫຼັງ.",
+                orgChartTitle: "ປຽບທຽບຄະແນນສະເລ່ຍ ຕາມປະເພດອົງການຈັດຕັ້ງ (Organization Type)",
+                preTestName: "ກ່ອນອົບຮົມ (Pre-test)",
+                postTestName: "ຫຼັງອົບຮົມ (Post-test)",
+                aiPromptLang: "ເປັນພາສາລາວ (Lao language)",
+                aiSystemInstruction: "ຕອບເປັນພາສາລາວເທົ່ານັ້ນ. ໃຫ້ຄຳແນະນຳທີ່ເປັນປະໂຫຍດ ແລະ ສາມາດນຳໄປປະຕິບັດໄດ້ຈິງ.",
+                reportTitle: "ບົດລາຍງານການປະເມີນຜົນການຝຶກອົບຮົມ Pre- and Post-Test analysis",
+                repSec1: "1. ຂໍ້ມູນທົ່ວໄປຂອງຜູ້ເຂົ້າຮ່ວມ",
+                repTotal: "ຈຳນວນການທົດສອບທັງໝົດ:",
+                repGender: "ອັດຕາສ່ວນຜູ້ເຂົ້າຮ່ວມ: ຍິງ",
+                repMale: "ຄົນ, ຊາຍ",
+                repPeople: "ຄົນ",
+                repSec2: "2. ສະຫຼຸບຜົນການທົດສອບ (KPIs)",
+                repPre: "ຄະແນນສະເລ່ຍກ່ອນການອົບຮົມ (Pre-test):",
+                repPost: "ຄະແນນສະເລ່ຍຫຼັງການອົບຮົມ (Post-test):",
+                repImprov: "ພັດທະນາການ (ຄວາມຮູ້ເພີ່ມຂຶ້ນ):",
+                repPoints: "ຄະແນນ",
+                repSec3: "3. ຈຸດທີ່ຄວນປັບປຸງ (ຄຳຖາມທີ່ຜູ້ເຂົ້າຮ່ວມຍັງມີຄວາມເຂົ້າໃຈໜ້ອຍ)",
+                repScore: "ຄະແນນຫຼັງອົບຮົມ",
+                repSec4: "4. ຂໍ້ສະເໜີແນະສຳລັບການອົບຮົມຄັ້ງຕໍ່ໄປ (ຈາກ AI ວິເຄາະ)",
+                repNoAi: "ຍັງບໍ່ໄດ້ສ້າງຄຳແນະນຳຈາກ AI ຫຼັງການວິເຄາະ. (ກະລຸນາກົດປຸ່ມ 'ສ້າງຄຳແນະນຳ' ໃນ Dashboard ກ່ອນ Export)"
+            },
+            en: {
+                appTitleDefault: "Pre- and Post-Test analysis",
+                exportBtn: "Export Report (.doc)",
+                exportExcelBtn: "Export Excel (.xlsx)",
+                clearBtn: "Clear Data",
+                provinceLabel: "Province:",
+                allProvinces: "-- All --",
+                startAnalysis: "Start Analysis",
+                uploadDesc: "Please upload your Excel file (.xlsx, .xls) of the Pre/Post-test here.",
+                uploadBtn: "Upload Excel File",
+                totalParticipants: "Total Participants",
+                times: "records",
+                genderRatio: "Gender Ratio (F/M)",
+                genderDesc: "Female / Male (from all data)",
+                avgPre: "Average Score (Pre-test)",
+                avgPreSub: "Pre-test Average Score",
+                avgPost: "Average Score (Post-test)",
+                increased: "Increased by",
+                qTableTitle: "Correct Response Rate per Question (Pre vs Post)",
+                translateLoading: "Translating questions...",
+                code: "Code",
+                qTopic: "Question Topic",
+                improvement: "Improvement",
+                aiTitle: "Weakness Analysis with Gemini AI",
+                aiDesc: "Topics where participants have the least understanding after training",
+                customPromptLabel: "Additional instructions for AI (Optional):",
+                customPromptPlaceholder: "e.g., Focus on practical exercises...",
+                generateAiBtn: "Generate Advice",
+                aiLoading: "Analyzing data and translating...",
+                aiError: "Cannot fetch data from AI at the moment. Please try again later.",
+                orgChartTitle: "Average Score Comparison by Organization Type",
+                preTestName: "Pre-test",
+                postTestName: "Post-test",
+                aiPromptLang: "in English",
+                aiSystemInstruction: "Answer in English only. Provide practical and actionable advice based on the data.",
+                reportTitle: "Pre- and Post-Test analysis Evaluation Report",
+                repSec1: "1. General Participant Information",
+                repTotal: "Total records:",
+                repGender: "Gender ratio: Female",
+                repMale: "persons, Male",
+                repPeople: "persons",
+                repSec2: "2. Test Results Summary (KPIs)",
+                repPre: "Average Pre-test score:",
+                repPost: "Average Post-test score:",
+                repImprov: "Improvement (knowledge gain):",
+                repPoints: "points",
+                repSec3: "3. Areas for Improvement (Lowest scoring questions)",
+                repScore: "Post-test score",
+                repSec4: "4. Recommendations for Future Training (AI Analysis)",
+                repNoAi: "AI recommendation has not been generated yet. (Please click 'Generate Advice' in the Dashboard before exporting)"
+            }
+        };
+
+        // Helper function for API calls with Exponential Backoff
+        const fetchWithRetry = async (url, options, retries = 5) => {
+            const delays = [1000, 2000, 4000, 8000, 16000];
+            for (let i = 0; i < retries; i++) {
+                try {
+                    const response = await fetch(url, options);
+                    if (!response.ok) throw new Error(`HTTP error! status: ${response.status}`);
+                    return await response.json();
+                } catch (error) {
+                    if (i === retries - 1) throw error;
+                    await new Promise(res => setTimeout(res, delays[i]));
+                }
+            }
+        };
+
+        // Helper function: Simple CSV Parser
+        // ຮອງຮັບການແຍກ CSV ທີ່ມີເຄື່ອງໝາຍຈຸດ (,) ແລະ ມີການໃຊ້ "..." ກວມຂໍ້ຄວາມທີ່ມີເຄື່ອງໝາຍຈຸດຢູ່ນຳ
+        const parseCSV = (csvText) => {
+            if (!csvText || csvText.trim() === "") return [];
+            
+            const rows = [];
+            let currentRow = [];
+            let currentCell = "";
+            let insideQuotes = false;
+            
+            for (let i = 0; i < csvText.length; i++) {
+                const char = csvText[i];
+                const nextChar = csvText[i + 1];
+
+                if (char === '"' && insideQuotes && nextChar === '"') {
+                    // Escaped quote "" -> "
+                    currentCell += '"';
+                    i++; 
+                } else if (char === '"') {
+                    // Toggle quote state
+                    insideQuotes = !insideQuotes;
+                } else if (char === ',' && !insideQuotes) {
+                    // End of cell
+                    currentRow.push(currentCell);
+                    currentCell = "";
+                } else if ((char === '\n' || (char === '\r' && nextChar === '\n')) && !insideQuotes) {
+                    // End of row
+                    currentRow.push(currentCell);
+                    if (currentRow.join('').trim() !== '') { // ຂ້າມແຖວຫວ່າງ
+                        rows.push(currentRow);
+                    }
+                    currentRow = [];
+                    currentCell = "";
+                    if (char === '\r') i++; // Skip \n if it was \r\n
+                } else {
+                    currentCell += char;
+                }
+            }
+            
+            // Add the last row if it didn't end with a newline
+            if (currentCell !== "" || currentRow.length > 0) {
+                currentRow.push(currentCell);
+                if (currentRow.join('').trim() !== '') rows.push(currentRow);
+            }
+
+            if (rows.length < 2) return [];
+
+            const headers = rows[0];
+            const jsonData = [];
+
+            for (let i = 1; i < rows.length; i++) {
+                const obj = {};
+                const row = rows[i];
+                for (let j = 0; j < headers.length; j++) {
+                    // ພະຍາຍາມແປງຕົວເລກທີ່ເປັນ String ໃຫ້ເປັນ Number ເພື່ອໃຫ້ເຂົ້າກັບໂລຈິກເກົ່າ
+                    let val = row[j] !== undefined ? row[j] : "";
+                    if (!isNaN(val) && val.trim() !== "") {
+                        val = Number(val);
+                    }
+                    obj[headers[j]] = val;
+                }
+                jsonData.push(obj);
+            }
+
+            return jsonData;
+        };
+
+        const App = () => {
+            const [lang, setLang] = useState('lo');
+            const t = translations[lang];
+
+            // ==========================================
+            // ຕັ້ງຊື່ຟາຍ ຫຼື ຊື່ການຝຶກອົບຮົມສຳລັບຂໍ້ມູນທີ່ຝັງໄວ້ (Embedded File Name)
+            // ຂໍ້ຄວາມນີ້ຈະຖືກນຳໄປສະແດງເປັນຊື່ແອັບ (ແທນຊື່ຟາຍຕົ້ນສະບັບ)
+            // ==========================================
+            const embeddedFileName = "RDQA expand the district"; 
+
+            // ==========================================
+            // 1. ຊ່ອງສຳລັບຝັງຂໍ້ມູນ CSV (Embedded CSV Data)
+            // ເອົາຂໍ້ມູນ CSV ມາວາງໃສ່ລະຫວ່າງເຄື່ອງໝາຍ Backticks (`)
+            // ==========================================
+            const embeddedCSVData = `start,end,RDQA Pre and Post Test,Date:,Location,province,district,Name and surname,Gender,province,district,Responsibility:,"If other, specify",Organization type:,Name of organization,Is this pre or post test?,note3,1. What are the key elements of data quality?,2. Which statement best describes 'completeness of the reported data'?,3. What does it indicate when data in the report does not match the source document?,4. Which of the following are factors that can affect data quality?,5. What is a common mistake found in data entry?,6. What are the main components of RDQA?,7. What is the ultimate goal of conducting RDQA activities?,"8. To assess the under-5 pneumonia indicator, which register should you check?",9. Where can you find the aggregated number of ANC4 visits?,10. How many versions of registers exist for recording MCV1 cases?,cal1,cal2,cal3,cal4,cal5,cal6,cal7,cal8,cal9,cal10,totalcal,_id,_uuid,_submission_time,_validation_status,_notes,_status,_submitted_by,__version__,_tags,meta/rootUuid,_index
+2026-05-11,2026-05-11,,2026-05-11,ໂຮງແຮມແພໄໝ22,Savannakhet,Kaysone Phomvihane,ກຸງທອງ ໄຊປັນຍາ,Female,Savannakhet,Xaybouly,2,,District Health Office,ສາທາເມືອງໄຊບູລີ,Pre-test,,"Consistency, timeliness, accuracy, completeness",Ensuring the data is consistent across departments,Data accuracy issue,"Lack of role clarity, folder management, and guidance documents",Leaving cells blank instead of entering zero (0),Data validation and system assessment,Improve data quality through supervision visits and feedback,IMCI register,MCHC 1 Report,3,1,0,1,1,1,1,1,1,1,1,9,775095013,2ddecdf6-79dc-4400-804a-c668c95f83fc,2026-05-11,,,submitted_via_web,,vWHGWZ6pw32jDKdEWaJUYU,,uuid:2ddecdf6-79dc-4400-804a-c668c95f83fc,149
+2026-05-11,2026-05-15,,2026-05-15,ໂຮງແຮມແພໄໝ61,Savannakhet,Kaysone Phomvihane,ກຸງທອງ ໄຊປັນຍາ,Female,Savannakhet,Xaybouly,2,,District Health Office,ສາທາໄຊບູລີ,Post-test,,"Consistency, timeliness, accuracy, completeness",Every data element should be completed in the reporting form,Data accuracy issue,"Lack of role clarity, folder management, and guidance documents",Leaving cells blank instead of entering zero (0),Data validation and system assessment,Improve data quality through supervision visits and feedback,IMCI register,MCHC 1 Report,3,1,1,1,1,1,1,1,1,1,1,10,776576764,bac98863-a6a4-4f28-97e0-b27919c5ef43,2026-05-15,,,submitted_via_web,,vWHGWZ6pw32jDKdEWaJUYU,,uuid:bac98863-a6a4-4f28-97e0-b27919c5ef43,211
+2026-05-12,2026-05-12,,2026-05-11,ໂຮງແຮມແພໄໝ31,Savannakhet,Kaysone Phomvihane,ຄຳຫຼ້າ ທອງປະເສີດ,Male,Salavan,Laongam,1,,District Health Office,ເມືອງເລົ່າງາມ,Pre-test,,"Consistency, timeliness, accuracy, completeness",Every data element should be completed in the reporting form,Data duplication,"Lack of role clarity, folder management, and guidance documents",Leaving cells blank instead of entering zero (0),Budget review and procurement tracking,Improve data quality through supervision visits and feedback,IMCI register,MCHC 1 Report,2,1,1,0,1,1,0,1,1,1,0,7,775543382,697b090a-ab64-437b-be05-3fb3380464d3,2026-05-12,,,submitted_via_web,,vWHGWZ6pw32jDKdEWaJUYU,,uuid:697b090a-ab64-437b-be05-3fb3380464d3,158
+2026-05-12,2026-05-15,,2026-05-15,ໂຮງແຮມແພໄໝ40,Savannakhet,Kaysone Phomvihane,ຄຳຫຼ້າ ທອງປະເສີດ,Male,Salavan,Laongam,1,,District Health Office,ຫອ້ງການສາທາລະນະສຸກເມືອງເລົ່າງາມ,Post-test,,"Storage, clarity, file size, duplication",Ensuring reports are submitted before the deadline,Data confidentiality,High internet speed and modern computers,Leaving cells blank instead of entering zero (0),Data validation and system assessment,Improve data quality through supervision visits and feedback,IMCI register,MCHC 1 Report,3,0,0,0,0,1,1,1,1,1,1,6,776574526,a690bf77-7885-47ab-bb53-6f211b066cc0,2026-05-15,,,submitted_via_web,,vWHGWZ6pw32jDKdEWaJUYU,,uuid:a690bf77-7885-47ab-bb53-6f211b066cc0,189
+2026-05-11,2026-05-11,,2026-05-11,ໂຮງແຮມແພໄໝ6,Savannakhet,Kaysone Phomvihane,ຄຳໝື່ນ ສິງຄູນ,Male,Savannakhet,Champhone,1,,District Health Office,ສາທາເມືອງ ຈຳພອນ,Pre-test,,"Consistency, timeliness, accuracy, completeness",Ensuring the data is consistent across departments,Data duplication,"Lack of role clarity, folder management, and guidance documents",Leaving cells blank instead of entering zero (0),Data validation and system assessment,Improve data quality through supervision visits and feedback,IMCI register,MCHC 2 Report,3,1,0,0,1,1,1,1,1,0,1,7,775075494,50ae9948-fdcc-4bda-a228-a67b48d7c9e9,2026-05-11,,,submitted_via_web,,vWHGWZ6pw32jDKdEWaJUYU,,uuid:50ae9948-fdcc-4bda-a228-a67b48d7c9e9,133
+2026-05-15,2026-05-15,,2026-05-15,ໂຮງແຮມແພໄໝ38,Savannakhet,Kaysone Phomvihane,ຄຳໝື່ນ ສິງຄູນ,Male,Savannakhet,Champhone,1,,District Health Office,ຫ້ອງການສາທາລະນະສຸກເມືອງ ຈຳພອນ,Post-test,,"Consistency, timeliness, accuracy, completeness",Ensuring reports are submitted before the deadline,Data duplication,High internet speed and modern computers,Leaving cells blank instead of entering zero (0),Data validation and system assessment,Improve data quality through supervision visits and feedback,IMCI register,MCHC 1 Report,3,1,0,0,0,1,1,1,1,1,1,7,776574349,8a0529f3-1c4c-42a1-bb3b-f3f56cbe2271,2026-05-15,,,submitted_via_web,,vWHGWZ6pw32jDKdEWaJUYU,,uuid:8a0529f3-1c4c-42a1-bb3b-f3f56cbe2271,187
+2026-05-11,2026-05-11,,2026-05-11,ໂຮງແຮມແພໄໝ1,Savannakhet,Kaysone Phomvihane,ຈັນກອນ ລຸຍວັນນະລາດ,Female,Savannakhet,Atsaphone,2,,District Health Office,ຫ້ອງການສາທາລະນະສຸກເມືອງ ອາດສະພອນ,Pre-test,,"Consistency, timeliness, accuracy, completeness",Every data element should be completed in the reporting form,Data accuracy issue,"Lack of role clarity, folder management, and guidance documents",Leaving cells blank instead of entering zero (0),Data validation and system assessment,Improve data quality through supervision visits and feedback,IMCI register,MCHC 1 Report,4,1,1,1,1,1,1,1,1,1,0,9,775070210,36530137-9ec7-4083-aed6-743723951383,2026-05-11,,,submitted_via_web,,vWHGWZ6pw32jDKdEWaJUYU,,uuid:36530137-9ec7-4083-aed6-743723951383,128
+2026-05-11,2026-05-15,,2026-05-15,ໂຮງແຮມແພໄໝ41,Savannakhet,Kaysone Phomvihane,ຈັນກອນ ລູຍວັນນະລາດ,Female,Savannakhet,Atsaphone,2,,District Health Office,ຫ້ອງການສາທາລະນະສຸກເມືອງ ອາດສະພອນ,Post-test,,"Consistency, timeliness, accuracy, completeness",Every data element should be completed in the reporting form,Data accuracy issue,"Lack of role clarity, folder management, and guidance documents",Leaving cells blank instead of entering zero (0),Data validation and system assessment,Improve data quality through supervision visits and feedback,IMCI register,MCHC 1 Report,3,1,1,1,1,1,1,1,1,1,1,10,776574570,4ea5c64c-4bef-4425-b793-3aa8f6d5155e,2026-05-15,,,submitted_via_web,,vWHGWZ6pw32jDKdEWaJUYU,,uuid:4ea5c64c-4bef-4425-b793-3aa8f6d5155e,190
+2026-05-11,2026-05-11,,2026-05-11,ໂຮງແຮມແພໄໝ19,Savannakhet,Kaysone Phomvihane,ສິລິຍາພາ​ ໄຊຍະເສນ,Female,Savannakhet,Phalanxay,3,,District hospital,ໂຮງຫມໍເມືອງພະລານໄຊ,Pre-test,,"Consistency, timeliness, accuracy, completeness",Every data element should be completed in the reporting form,Data accuracy issue,"Lack of role clarity, folder management, and guidance documents",Leaving cells blank instead of entering zero (0),Data monitoring,Improve data quality through supervision visits and feedback,IMCI register,MCHC 1 Report,2,1,1,1,1,1,0,1,1,1,0,8,775092165,7e825cbc-a1fc-41c6-9409-6356b9add5b9,2026-05-11,,,submitted_via_web,,vWHGWZ6pw32jDKdEWaJUYU,,uuid:7e825cbc-a1fc-41c6-9409-6356b9add5b9,146
+2026-05-11,2026-05-15,,2026-05-15,ໂຮງແຮມແພໄໝ35,Savannakhet,Kaysone Phomvihane,ສິລິຍາພາ​ ໄຊຍະເສນ,Female,Savannakhet,Phalanxay,3,,District hospital,ໂຮງຫມໍເມືອງພະລານໄຊ,Post-test,,"Consistency, timeliness, accuracy, completeness",Every data element should be completed in the reporting form,Data accuracy issue,"Lack of role clarity, folder management, and guidance documents",Leaving cells blank instead of entering zero (0),Data validation and system assessment,Improve data quality through supervision visits and feedback,IMCI register,MCHC 1 Report,3,1,1,1,1,1,1,1,1,1,1,10,776573130,39d28d8d-05ac-418b-917a-f38156daf705,2026-05-15,,,submitted_via_web,,vWHGWZ6pw32jDKdEWaJUYU,,uuid:39d28d8d-05ac-418b-917a-f38156daf705,184
+2026-05-11,2026-05-15,,2026-05-15,ໂຮງແຮມແພໄໝ44,Savannakhet,Kaysone Phomvihane,ສຸຕິມາ ບົວລຳພັນ,Female,Salavan,Salavanh,99,ສະຖິຕິ,District Health Office,ສາທາເມືອງສາລະວັນ,Post-test,,"Consistency, timeliness, accuracy, completeness",Every data element should be completed in the reporting form,Data accuracy issue,"Lack of role clarity, folder management, and guidance documents",Leaving cells blank instead of entering zero (0),Data validation and system assessment,Improve data quality through supervision visits and feedback,IMCI register,MCHC 1 Report,3,1,1,1,1,1,1,1,1,1,1,10,776574795,5c38955a-9703-4378-8652-4c10d85f1cad,2026-05-15,,,submitted_via_web,,vWHGWZ6pw32jDKdEWaJUYU,,uuid:5c38955a-9703-4378-8652-4c10d85f1cad,193
+2026-05-11,2026-05-15,,2026-05-15,ໂຮງແຮມແພໄໝ50,Savannakhet,Kaysone Phomvihane,ທ ສະຖິດ ຊິຕັງກຸນ,Male,Sekong,Dakcheung,2,,District Health Office,ຫ້ອງການສາທາເມືອງ,Post-test,,"Consistency, timeliness, accuracy, completeness",Ensuring reports are submitted before the deadline,Data duplication,"Lack of role clarity, folder management, and guidance documents",Leaving cells blank instead of entering zero (0),Data validation and system assessment,Improve data quality through supervision visits and feedback,IMCI register,MCHC 1 Report,3,1,0,0,1,1,1,1,1,1,1,8,776575414,5559739b-ee9d-453e-b327-ccd459658c10,2026-05-15,,,submitted_via_web,,vWHGWZ6pw32jDKdEWaJUYU,,uuid:5559739b-ee9d-453e-b327-ccd459658c10,199
+2026-05-11,2026-05-11,,2026-05-11,ໂຮງແຮມແພໄໝ27,Savannakhet,Kaysone Phomvihane,ທ ນົກແກ້ວ ອິນທະເສນ,Male,Salavan,Salavanh,2,,District Health Office,ສາທາເມືອງ ສາລະວັນ,Pre-test,,"Storage, clarity, file size, duplication",Every data element should be completed in the reporting form,Data duplication,Use of electronic systems only,Leaving cells blank instead of entering zero (0),Data validation and system assessment,Improve data quality through supervision visits and feedback,IMCI register,MCHC 1 Report,2,0,1,0,0,1,1,1,1,1,0,6,775110726,23101ef4-f1c7-49ba-9c30-fae90c6fb263,2026-05-11,,,submitted_via_web,,vWHGWZ6pw32jDKdEWaJUYU,,uuid:23101ef4-f1c7-49ba-9c30-fae90c6fb263,154
+2026-05-15,2026-05-15,,2026-05-15,ໂຮງແຮມແພໄໝ62,Savannakhet,Kaysone Phomvihane,ທ ໂສພາ ແສນນາມພັນ,Male,Sekong,Kaleum,1,,District Health Office,ຫ້ອງການສາທາເມືອງ ກະລຶມ,Post-test,,"Consistency, timeliness, accuracy, completeness",Ensuring the data is consistent across departments,Data accuracy issue,"Lack of role clarity, folder management, and guidance documents",There is no patient's name,Data validation and system assessment,Improve data quality through supervision visits and feedback,IMCI register,MCHC 1 Report,3,1,0,1,1,0,1,1,1,1,1,8,776576884,5d7ac944-e780-4b62-9c4e-05c376ebc5f1,2026-05-15,,,submitted_via_web,,vWHGWZ6pw32jDKdEWaJUYU,,uuid:5d7ac944-e780-4b62-9c4e-05c376ebc5f1,212
+2026-05-12,2026-05-15,,2026-05-15,ໂຮງແຮມແພໄໝ64,Savannakhet,Kaysone Phomvihane,ທ. ສຸລິຍັນ ດ້ວງດວງສີ,Male,Salavan,Khongxedon,2,,District Health Office,ຫ້ອງການສາທາລະນະສຸກເມືອງ ຄົງເຊໂດນ,Post-test,,"Consistency, timeliness, accuracy, completeness",Every data element should be completed in the reporting form,Data accuracy issue,"Lack of role clarity, folder management, and guidance documents",Leaving cells blank instead of entering zero (0),Data validation and system assessment,Improve data quality through supervision visits and feedback,IMCI register,MCHC 1 Report,3,1,1,1,1,1,1,1,1,1,1,10,776577430,b2c4d551-93af-4b03-b7f3-dc88199888b4,2026-05-15,,,submitted_via_web,,vWHGWZ6pw32jDKdEWaJUYU,,uuid:b2c4d551-93af-4b03-b7f3-dc88199888b4,214
+2026-05-12,2026-05-12,,2026-05-11,ໂຮງແຮມແພໄໝ32,Savannakhet,Kaysone Phomvihane,ທ. ສຸລິຍັນ ດ້ວດວງ,Male,Salavan,Khongxedon,2,,District Health Office,ຫ້ອງການສາທາລະນະສຸກເມືອງ ຄົງເຊໂດນ,Pre-test,,"Consistency, timeliness, accuracy, completeness",Every data element should be completed in the reporting form,Data accuracy issue,High internet speed and modern computers,Leaving cells blank instead of entering zero (0),Data monitoring,Improve data quality through supervision visits and feedback,IMCI register,MCHC 1 Report,3,1,1,1,0,1,0,1,1,1,1,8,775547766,c8fdc701-467e-4e3f-91e5-7f94cee54e53,2026-05-12,,,submitted_via_web,,vWHGWZ6pw32jDKdEWaJUYU,,uuid:c8fdc701-467e-4e3f-91e5-7f94cee54e53,159
+2026-05-11,2026-05-11,,2026-05-11,ໂຮງແຮມແພໄໝ3,Savannakhet,Kaysone Phomvihane,ທ້າຍ ໂສພາ ແສນນາມພັນ,Male,Sekong,Kaleum,1,,District Health Office,ຫ້ອງການສາທາລະນະສຸກເມືອງກະລຶມ,Pre-test,,"Consistency, timeliness, accuracy, completeness",Ensuring reports are submitted before the deadline,Data duplication,"Lack of role clarity, folder management, and guidance documents",There is no patient's name,Budget review and procurement tracking,Improve data quality through supervision visits and feedback,IMCI register,EPI Monthly Form,4,1,0,0,1,0,0,1,1,0,0,4,775073260,bd71e731-cbed-4ee6-809b-f36270d40288,2026-05-11,,,submitted_via_web,,vWHGWZ6pw32jDKdEWaJUYU,,uuid:bd71e731-cbed-4ee6-809b-f36270d40288,130
+2026-05-13,2026-05-13,,2026-05-11,ໂຮງແຮມແພໄໝ33,Savannakhet,Kaysone Phomvihane,ທ້າວ ກິລາ ນັນທິດາ,Male,Salavan,Toumlane,99,ສະຖິຕິ,District Health Office,ຫ້ອງການສາທາເມືອງ,Pre-test,,"Consistency, timeliness, accuracy, completeness",Ensuring reports are submitted before the deadline,Data duplication,"Lack of role clarity, folder management, and guidance documents",Leaving cells blank instead of entering zero (0),Data validation and system assessment,Improve data quality through supervision visits and feedback,IMCI register,MCHC 1 Report,3,1,0,0,1,1,1,1,1,1,1,8,775750227,f8c36bdc-e49d-4280-8033-d823c49bf603,2026-05-13,,,submitted_via_web,,vWHGWZ6pw32jDKdEWaJUYU,,uuid:f8c36bdc-e49d-4280-8033-d823c49bf603,160
+2026-05-15,2026-05-15,,2026-05-15,ໂຮງແຮມແພໄໝ60,Savannakhet,Kaysone Phomvihane,ທ້າວ ກິລາ ນັນທິດາ,Male,Salavan,Toumlane,99,ສະຖິຕິ,District Health Office,ຫ້ອງການສາທາເມືອງ,Post-test,,"Consistency, timeliness, accuracy, completeness",Every data element should be completed in the reporting form,Data accuracy issue,"Lack of role clarity, folder management, and guidance documents",Leaving cells blank instead of entering zero (0),Data validation and system assessment,Improve data quality through supervision visits and feedback,IMCI register,MCHC 1 Report,3,1,1,1,1,1,1,1,1,1,1,10,776576746,845b72c0-9e68-4bab-b3e0-c377905907fe,2026-05-15,,,submitted_via_web,,vWHGWZ6pw32jDKdEWaJUYU,,uuid:845b72c0-9e68-4bab-b3e0-c377905907fe,210
+2026-05-15,2026-05-15,,2026-05-15,ໂຮງແຮມແພໄໝ53,Savannakhet,Kaysone Phomvihane,ທ້າວ ຈຽງ ຢາປະລອງຮັງ,Male,Sekong,Lamam,99,ເຮັດວຽກນໍ້າສະອາດ ແລະ ຊ່ວຍວຽກຊັກຢາ,Provincial Health Office,ຈະແຫນງອະນາໄມແລະສົ່ງເສີມສຸຂະພາບ,Post-test,,"Consistency, timeliness, accuracy, completeness",Ensuring reports are submitted before the deadline,Data accuracy issue,"Lack of role clarity, folder management, and guidance documents",Leaving cells blank instead of entering zero (0),Data validation and system assessment,Improve data quality through supervision visits and feedback,IMCI register,MCHC 1 Report,3,1,0,1,1,1,1,1,1,1,1,9,776575648,f1418198-e9b3-41ff-8b58-927633c0dbbb,2026-05-15,,,submitted_via_web,,vWHGWZ6pw32jDKdEWaJUYU,,uuid:f1418198-e9b3-41ff-8b58-927633c0dbbb,202
+2026-05-11,2026-05-11,,2026-05-15,ໂຮງແຮມແພໄໝ14,Savannakhet,Kaysone Phomvihane,ທ້າວ ສະຖິດ ຊິຕັງກຸນ,Male,Sekong,Dakcheung,2,,District Health Office,ຫ້ອງການສາທາເມືອງ,Post-test,,"Consistency, timeliness, accuracy, completeness",Every data element should be completed in the reporting form,Data duplication,"Lack of role clarity, folder management, and guidance documents",Leaving cells blank instead of entering zero (0),Data validation and system assessment,Improve data quality through supervision visits and feedback,IMCI register,IMCI Summary Sheet,3,1,1,0,1,1,1,1,1,0,1,8,775088087,cee9272f-6487-4324-abe9-f087e0a34217,2026-05-11,,,submitted_via_web,,vWHGWZ6pw32jDKdEWaJUYU,,uuid:cee9272f-6487-4324-abe9-f087e0a34217,141
+2026-05-11,2026-05-15,,2026-05-15,ໂຮງແຮມແພໄໝ67,Savannakhet,Kaysone Phomvihane,ທ້າວດວງໃຈ,Male,Savannakhet,Xaybouly,2,,District hospital,ໂຮງເມືອງໃຊບໍລີ,Post-test,,"Consistency, timeliness, accuracy, completeness",Every data element should be completed in the reporting form,Data accuracy issue,Use of electronic systems only,Leaving cells blank instead of entering zero (0),Data validation and system assessment,Collect feedback from health centers,IMCI register,MCHC 1 Report,3,1,1,1,0,1,1,0,1,1,1,8,776581204,188aa845-3d78-412b-bdb0-34527537dbb8,2026-05-15,,,submitted_via_web,,vWHGWZ6pw32jDKdEWaJUYU,,uuid:188aa845-3d78-412b-bdb0-34527537dbb8,217
+2026-05-11,2026-05-11,,2026-05-11,ໂຮງແຮມແພໄໝ17,Savannakhet,Kaysone Phomvihane,ທ້າວດວງໃຈແກ້ວກອງຄຳ,Male,Savannakhet,Xaybouly,2,,District hospital,ໂຮງຫນໍເມືອງ,Pre-test,,"Consistency, timeliness, accuracy, completeness",Every data element should be completed in the reporting form,Data duplication,"Lack of role clarity, folder management, and guidance documents",Using pen instead of pencil,Budget review and procurement tracking,Improve data quality through supervision visits and feedback,IMCI register,MCHC 1 Report,3,1,1,0,1,0,0,1,1,1,1,7,775091590,e98b9bc8-f7cc-4a12-a863-efa254f5f13c,2026-05-11,,,submitted_via_web,,vWHGWZ6pw32jDKdEWaJUYU,,uuid:e98b9bc8-f7cc-4a12-a863-efa254f5f13c,144
+2026-05-11,2026-05-11,,2026-05-11,ໂຮງແຮມແພໄໝ21,Savannakhet,Kaysone Phomvihane,ທິບພະພອນ,Female,Salavan,Salavanh,2,,District Health Office,ໂຮງແຮມແພໄໝ2,Pre-test,,"Consistency, timeliness, accuracy, completeness",Ensuring reports are submitted before the deadline,Data accuracy issue,"Lack of role clarity, folder management, and guidance documents",Leaving cells blank instead of entering zero (0),Data validation and system assessment,Improve data quality through supervision visits and feedback,IMCI register,MCHC 2 Report,4,1,0,1,1,1,1,1,1,0,0,7,775094320,94b22105-c451-4bf5-be90-2a56f2ac7039,2026-05-11,,,submitted_via_web,,vWHGWZ6pw32jDKdEWaJUYU,,uuid:94b22105-c451-4bf5-be90-2a56f2ac7039,148
+2026-05-11,2026-05-15,,2026-05-15,ໂຮງແຮມແພໄໝ56,Savannakhet,Kaysone Phomvihane,ທິບພະພອນ,Female,Salavan,Salavanh,2,,District Health Office,ສາທາເມືອງ,Post-test,,"Consistency, timeliness, accuracy, completeness",Ensuring reports are submitted before the deadline,Data accuracy issue,"Lack of role clarity, folder management, and guidance documents",Leaving cells blank instead of entering zero (0),Data validation and system assessment,Improve data quality through supervision visits and feedback,IMCI register,MCHC 1 Report,3,1,0,1,1,1,1,1,1,1,1,9,776576009,b882d1da-19f5-46e2-9a88-990db4ea09d4,2026-05-15,,,submitted_via_web,,vWHGWZ6pw32jDKdEWaJUYU,,uuid:b882d1da-19f5-46e2-9a88-990db4ea09d4,205
+2025-08-15,2026-05-11,,2026-05-11,ໂຮງແຮມແພໄໝ24,Savannakhet,Kaysone Phomvihane,ນ ຄຳພູວັນ ທອງສະຫວັດ,Female,Savannakhet,Champhone,3,,District Health Office,ຫ້ອງການສາທາເມືອງຈຳພອນ,Pre-test,,"Consistency, timeliness, accuracy, completeness",Every data element should be completed in the reporting form,Data accuracy issue,"Lack of role clarity, folder management, and guidance documents",Leaving cells blank instead of entering zero (0),Data validation and system assessment,Improve data quality through supervision visits and feedback,IMCI register,MCHC 1 Report,3,1,1,1,1,1,1,1,1,1,1,10,775103321,46ebfdb4-b192-486b-a400-4f1ea3a3e41e,2026-05-11,,,submitted_via_web,,vWHGWZ6pw32jDKdEWaJUYU,,uuid:46ebfdb4-b192-486b-a400-4f1ea3a3e41e,151
+2026-05-11,2026-05-15,,2026-05-15,ໂຮງແຮມແພໄໝ46,Savannakhet,Kaysone Phomvihane,ນ ຄຳພູວັນ ທອງສະຫວັດ,Female,Savannakhet,Champhone,3,,District Health Office,ຫ້ອງການສາທາເມືອງຈຳພອນ,Post-test,,"Consistency, timeliness, accuracy, completeness",Every data element should be completed in the reporting form,Data accuracy issue,"Lack of role clarity, folder management, and guidance documents",Leaving cells blank instead of entering zero (0),Data validation and system assessment,Improve data quality through supervision visits and feedback,IMCI register,MCHC 2 Report,3,1,1,1,1,1,1,1,1,0,1,9,776574853,59ae36b8-6443-45ae-a095-2bc8cd683ad5,2026-05-15,,,submitted_via_web,,vWHGWZ6pw32jDKdEWaJUYU,,uuid:59ae36b8-6443-45ae-a095-2bc8cd683ad5,195
+2026-05-11,2026-05-15,,2026-05-15,ໂຮງແຮມແພໄໝ51,Savannakhet,Kaysone Phomvihane,ນ ຕຸຕະ ພັນທະບູລີ,Female,Salavan,Toumlane,3,,District Health Office,ຫ້ອງການສາທາເມືອງ,Post-test,,"Consistency, timeliness, accuracy, completeness",Every data element should be completed in the reporting form,Data accuracy issue,"Lack of role clarity, folder management, and guidance documents",Leaving cells blank instead of entering zero (0),Data validation and system assessment,Improve data quality through supervision visits and feedback,IMCI register,MCHC 1 Report,3,1,1,1,1,1,1,1,1,1,1,10,776575506,6f33f8a6-6ddc-49da-8776-8c4d26977d67,2026-05-15,,,submitted_via_web,,vWHGWZ6pw32jDKdEWaJUYU,,uuid:6f33f8a6-6ddc-49da-8776-8c4d26977d67,200
+2026-05-11,2026-05-11,,2026-05-11,ໂຮງແຮມແພໄໝ16,Savannakhet,Kaysone Phomvihane,ນ ບົວແກ້ວ ວໍລະຈັກ,Female,Savannakhet,Songkhone,1,,District Health Office,ສາທາເມືອງ ສອງຄອນ,Pre-test,,"Consistency, timeliness, accuracy, completeness",Every data element should be completed in the reporting form,Data accuracy issue,"Lack of role clarity, folder management, and guidance documents",Leaving cells blank instead of entering zero (0),Data validation and system assessment,Improve data quality through supervision visits and feedback,IMCI register,MCHC 2 Report,2,1,1,1,1,1,1,1,1,0,0,8,775089733,b5b57f79-e75d-4c95-8439-45d5379da071,2026-05-11,,,submitted_via_web,,vWHGWZ6pw32jDKdEWaJUYU,,uuid:b5b57f79-e75d-4c95-8439-45d5379da071,143
+2026-05-11,2026-05-15,,2026-05-15,ໂຮງແຮມແພໄໝ37,Savannakhet,Kaysone Phomvihane,ນ ບົວແກ້ວ ວໍລະຈັກ,Female,Savannakhet,Songkhone,1,,District Health Office,ສາທາເມືອງສອງຄອນ,Post-test,,"Consistency, timeliness, accuracy, completeness",Every data element should be completed in the reporting form,Data accuracy issue,"Lack of role clarity, folder management, and guidance documents",Leaving cells blank instead of entering zero (0),Data monitoring,Improve data quality through supervision visits and feedback,IMCI register,MCHC 1 Report,3,1,1,1,1,1,0,1,1,1,1,9,776574002,4c2ed109-3949-49f7-bdeb-69bfc1b4d307,2026-05-15,,,submitted_via_web,,vWHGWZ6pw32jDKdEWaJUYU,,uuid:4c2ed109-3949-49f7-bdeb-69bfc1b4d307,186
+2026-05-11,2026-05-11,,2026-05-11,ໂຮງແຮມແພໄໝ28,Savannakhet,Kaysone Phomvihane,ນ ຫ່ານຟ້າ ອິນທະສອນ,Female,Salavan,Toumlane,3,,District Health Office,ຫ້ອງການສາທາເມືອງຕຸ້ມລານ,Pre-test,,"Consistency, timeliness, accuracy, completeness",Ensuring reports are submitted before the deadline,Data duplication,"Lack of role clarity, folder management, and guidance documents",Leaving cells blank instead of entering zero (0),Data monitoring,Improve data quality through supervision visits and feedback,IMCI register,MCHC 1 Report,4,1,0,0,1,1,0,1,1,1,0,6,775114927,1d2f0bd9-4a2a-4eef-b1ad-c7df232a3ca5,2026-05-11,,,submitted_via_web,,vWHGWZ6pw32jDKdEWaJUYU,,uuid:1d2f0bd9-4a2a-4eef-b1ad-c7df232a3ca5,155
+2026-05-15,2026-05-15,,2026-05-15,ໂຮງແຮມແພໄໝ66,Savannakhet,Kaysone Phomvihane,ນ ຫ່ານຟ້າ ອິນທະສອນ,Female,Salavan,Toumlane,3,,District Health Office,ຫ້ອງການສາທາເມືອງຕຸ້ມລານ,Post-test,,"Consistency, timeliness, accuracy, completeness",Ensuring the data is consistent across departments,Data accuracy issue,"Lack of role clarity, folder management, and guidance documents",Leaving cells blank instead of entering zero (0),Data validation and system assessment,Improve data quality through supervision visits and feedback,IMCI register,MCHC 1 Report,3,1,0,1,1,1,1,1,1,1,1,9,776577987,1848697e-0474-4196-8065-59f7881fed74,2026-05-15,,,submitted_via_web,,vWHGWZ6pw32jDKdEWaJUYU,,uuid:1848697e-0474-4196-8065-59f7881fed74,216
+2026-05-11,2026-05-11,,2026-05-11,ໂຮງແຮມແພໄໝ26,Savannakhet,Kaysone Phomvihane,ນ​ ເສດຖີ​ ເຄື່ອນນະວົງສາ,Female,Savannakhet,Phalanxay,2,,District Health Office,ຫ້ອງການສາທາເມືອງ,Pre-test,,"Consistency, timeliness, accuracy, completeness",Every data element should be completed in the reporting form,Data accuracy issue,"Lack of role clarity, folder management, and guidance documents",Leaving cells blank instead of entering zero (0),Data monitoring,Improve data quality through supervision visits and feedback,IMCI register,MCHC 1 Report,2,1,1,1,1,1,0,1,1,1,0,8,775107548,51f3f297-9bb8-437c-a857-b493bc86cc79,2026-05-11,,,submitted_via_web,,vWHGWZ6pw32jDKdEWaJUYU,,uuid:51f3f297-9bb8-437c-a857-b493bc86cc79,153
+2026-05-11,2026-05-11,,2026-05-11,ໂຮງແຮມແພໄໝ4,Savannakhet,Kaysone Phomvihane,ນ.ຂັນທະສິດ ແກ້ວບຸນປານ,Female,Sekong,Kaleum,2,,District Health Office,JSI,Pre-test,,"Consistency, timeliness, accuracy, completeness",Ensuring reports are submitted before the deadline,Data duplication,"Lack of role clarity, folder management, and guidance documents",There is no patient's name,Data validation and system assessment,Improve data quality through supervision visits and feedback,IMCI register,MCHC 2 Report,3,1,0,0,1,0,1,1,1,0,1,6,775073655,24c632dc-6135-443c-96d0-5af40716333a,2026-05-11,,,submitted_via_web,,vWHGWZ6pw32jDKdEWaJUYU,,uuid:24c632dc-6135-443c-96d0-5af40716333a,131
+2026-05-11,2026-05-15,,2026-05-15,ໂຮງແຮມແພໄໝ42,Savannakhet,Kaysone Phomvihane,ນ.ຂັນທະສິດ ແກ້ວບຸນປານ,Female,Sekong,Kaleum,2,,District Health Office,ຫ້ອງການສາທານະສຸກເມືອງ ກະລືມ,Post-test,,"Consistency, timeliness, accuracy, completeness",Every data element should be completed in the reporting form,Data accuracy issue,"Lack of role clarity, folder management, and guidance documents",Leaving cells blank instead of entering zero (0),Data validation and system assessment,Improve data quality through supervision visits and feedback,IMCI register,MCHC 1 Report,3,1,1,1,1,1,1,1,1,1,1,10,776574688,5dd2ac7b-48b7-40c3-812f-55fbae372ae1,2026-05-15,,,submitted_via_web,,vWHGWZ6pw32jDKdEWaJUYU,,uuid:5dd2ac7b-48b7-40c3-812f-55fbae372ae1,191
+2026-05-15,2026-05-15,,2026-05-15,ໂຮງແຮມແພໄໝ39,Savannakhet,Kaysone Phomvihane,ນ.ເສດຖີ​ ເຄື່ອນນະວົງສາ,Female,Savannakhet,Phalanxay,2,,District Health Office,ຫ້ອງການສາທາເມືອງພະລານໄຊ,Post-test,,"Consistency, timeliness, accuracy, completeness",Every data element should be completed in the reporting form,Data accuracy issue,"Lack of role clarity, folder management, and guidance documents",Leaving cells blank instead of entering zero (0),Data validation and system assessment,Improve data quality through supervision visits and feedback,IMCI register,MCHC 1 Report,3,1,1,1,1,1,1,1,1,1,1,10,776574525,8823deac-aa5a-4e68-b182-31d7f5a0d9c5,2026-05-15,,,submitted_via_web,,vWHGWZ6pw32jDKdEWaJUYU,,uuid:8823deac-aa5a-4e68-b182-31d7f5a0d9c5,188
+2026-05-11,2026-05-11,,2026-05-11,ໂຮງແຮມແພໄໝ2,Savannakhet,Kaysone Phomvihane,ນ.ແກ້ວເກີດມີ ລັດທະພອນ,Female,Savannakhet,Songkhone,2,,District Health Office,ສາທາເມືອງສອງຄອນ,Pre-test,,"Consistency, timeliness, accuracy, completeness",Every data element should be completed in the reporting form,Timeliness problem,High internet speed and modern computers,Leaving cells blank instead of entering zero (0),Data validation and system assessment,Improve data quality through supervision visits and feedback,Child growth monitoring register,EPI Monthly Form,3,1,1,0,0,1,1,1,0,0,1,6,775071075,eaf23f85-3da0-4b10-8e47-be0f3eb2fda4,2026-05-11,,,submitted_via_web,,vWHGWZ6pw32jDKdEWaJUYU,,uuid:eaf23f85-3da0-4b10-8e47-be0f3eb2fda4,129
+2026-05-11,2026-05-11,,2026-05-11,ໂຮງແຮມແພໄໝ11,Savannakhet,Kaysone Phomvihane,ນາງ ສຸຕິມາ ບວຳພັນ,Female,Salavan,Salavanh,99,ສະຖິຕິ,District Health Office,ສາທາເມືອງສາລະວັນ,Pre-test,,"Consistency, timeliness, accuracy, completeness",Ensuring reports are submitted before the deadline,Data accuracy issue,"Lack of role clarity, folder management, and guidance documents",Leaving cells blank instead of entering zero (0),Data validation and system assessment,Improve data quality through supervision visits and feedback,IMCI register,MCHC 2 Report,4,1,0,1,1,1,1,1,1,0,0,7,775085631,1da4ea12-f204-43e0-a6ee-7b5408e2ef19,2026-05-11,,,submitted_via_web,,vWHGWZ6pw32jDKdEWaJUYU,,uuid:1da4ea12-f204-43e0-a6ee-7b5408e2ef19,138
+2026-05-15,2026-05-15,,2026-05-15,ໂຮງແຮມແພໄໝ43,Savannakhet,Kaysone Phomvihane,ນາງ ສຸພາພອນ ພົງສຸດຕາ,Female,Sekong,Lamam,2,,District Health Office,ຫ້ອງການສາທາລະນະສຸກເມືອງ,Post-test,,"Consistency, timeliness, accuracy, completeness",Every data element should be completed in the reporting form,Data duplication,"Lack of role clarity, folder management, and guidance documents",Leaving cells blank instead of entering zero (0),Data validation and system assessment,Improve data quality through supervision visits and feedback,IMCI register,MCHC 1 Report,3,1,1,0,1,1,1,1,1,1,1,9,776574740,a019832b-4da1-4c56-bbe5-8734ce9edd2d,2026-05-15,,,submitted_via_web,,vWHGWZ6pw32jDKdEWaJUYU,,uuid:a019832b-4da1-4c56-bbe5-8734ce9edd2d,192
+2025-08-15,2026-05-11,,2026-05-11,ໂຮງແຮມແພໄໝ8,Savannakhet,Kaysone Phomvihane,ນາງ ພິດສະໄໝ ທອງສີອັກສອນ,Female,Savannakhet,Atsaphone,2,,District hospital,ໂຮງໝໍເມືອງ,Pre-test,,"Consistency, timeliness, accuracy, completeness",Every data element should be completed in the reporting form,Data accuracy issue,"Lack of role clarity, folder management, and guidance documents",There is no patient's name,Data validation and system assessment,Improve data quality through supervision visits and feedback,IMCI register,MCHC 1 Report,3,1,1,1,1,0,1,1,1,1,1,9,775079015,4bf46baf-672c-4fc4-8c3f-2e4b72049ba0,2026-05-11,,,submitted_via_web,,vWHGWZ6pw32jDKdEWaJUYU,,uuid:4bf46baf-672c-4fc4-8c3f-2e4b72049ba0,135
+2026-05-15,2026-05-15,,2026-05-15,ໂຮງແຮມແພໄໝ59,Savannakhet,Kaysone Phomvihane,ນາງ ພິດສະໄໝ ທອງສີອັກສອນ,Female,Savannakhet,Atsaphone,2,,District hospital,ໂຮງໝໍເມືອງ,Post-test,,"Consistency, timeliness, accuracy, completeness",Every data element should be completed in the reporting form,Data accuracy issue,"Lack of role clarity, folder management, and guidance documents",Leaving cells blank instead of entering zero (0),Data validation and system assessment,Improve data quality through supervision visits and feedback,IMCI register,MCHC 1 Report,3,1,1,1,1,1,1,1,1,1,1,10,776576582,e2eaaa59-1bf6-438d-abe9-80cfb6f091e0,2026-05-15,,,submitted_via_web,,vWHGWZ6pw32jDKdEWaJUYU,,uuid:e2eaaa59-1bf6-438d-abe9-80cfb6f091e0,208
+2026-05-11,2026-05-11,,2026-05-11,ໂຮງແຮມແພໄໝ12,Savannakhet,Kaysone Phomvihane,ນາງ ລຳທຽນ. ແກ້ວອາພັບ,Female,Sekong,Kaleum,3,,District Health Office,ຫ້ອງການສາທາເມືອງ,Pre-test,,"Consistency, timeliness, accuracy, completeness",Every data element should be completed in the reporting form,Data accuracy issue,"Lack of role clarity, folder management, and guidance documents",Leaving cells blank instead of entering zero (0),Data validation and system assessment,Improve data quality through supervision visits and feedback,IMCI register,MCHC 1 Report,2,1,1,1,1,1,1,1,1,1,0,9,775085651,ae57a2ab-8ca0-4e4b-849a-aa0a2f7af0b8,2026-05-11,,,submitted_via_web,,vWHGWZ6pw32jDKdEWaJUYU,,uuid:ae57a2ab-8ca0-4e4b-849a-aa0a2f7af0b8,139
+2026-05-11,2026-05-11,,2026-05-15,ໂຮງແຮມແພໄໝ25,Savannakhet,Kaysone Phomvihane,ນາງ ເພັດສະຫມີ ນ້ອຍວິຈັນ,Female,Sekong,Lamam,99,ສະຖິຕິ,District Health Office,ຫ້ອງການສາທາ,Post-test,,"Consistency, timeliness, accuracy, completeness",Every data element should be completed in the reporting form,Data duplication,"Lack of role clarity, folder management, and guidance documents",Leaving cells blank instead of entering zero (0),Data monitoring,Improve data quality through supervision visits and feedback,IMCI register,EPI Monthly Form,2,1,1,0,1,1,0,1,1,0,0,6,775106698,1d5eb876-bf36-4145-86ac-bfdbe8dbcb53,2026-05-11,,,submitted_via_web,,vWHGWZ6pw32jDKdEWaJUYU,,uuid:1d5eb876-bf36-4145-86ac-bfdbe8dbcb53,152
+2026-05-11,2026-05-11,,2026-05-11,ໂຮງແຮມແພໄໝ23,Savannakhet,Kaysone Phomvihane,ນາງ ແຂກແກ້ວ ຫລວງເຮັງສົມບັດ,Female,Savannakhet,Phalanxay,2,,District Health Office,ຫ້ອງການສາທາລະນະສຸກເມືອງພະລານໄຊ,Pre-test,,"Consistency, timeliness, accuracy, completeness",Every data element should be completed in the reporting form,Data accuracy issue,"Lack of role clarity, folder management, and guidance documents",Using English instead of local language,Data monitoring,Improve data quality through supervision visits and feedback,Child growth monitoring register,MCHC 1 Report,3,1,1,1,1,0,0,1,0,1,1,7,775099048,f1bcf350-598d-4bd4-aeee-b61ec5b913f0,2026-05-11,,,submitted_via_web,,vWHGWZ6pw32jDKdEWaJUYU,,uuid:f1bcf350-598d-4bd4-aeee-b61ec5b913f0,150
+2026-05-11,2026-05-11,,2026-05-11,ໂຮງແຮມແພໄໝ9,Savannakhet,Kaysone Phomvihane,ນາງຕຸຕະ ພັນທະບູລີ,Female,Salavan,Toumlane,3,,District Health Office,ຫ້ອງການສາທາລະນະສຸກເມືອງຕຸ້ມລານ,Pre-test,,"Consistency, timeliness, accuracy, completeness",Ensuring reports are submitted before the deadline,Data duplication,"Lack of role clarity, folder management, and guidance documents",Using pen instead of pencil,Data monitoring,Improve data quality through supervision visits and feedback,IMCI register,MCHC 1 Report,3,1,0,0,1,0,0,1,1,1,1,6,775083164,4ad8b761-7002-4d6b-97d2-9ba0c9f3ed02,2026-05-11,,,submitted_via_web,,vWHGWZ6pw32jDKdEWaJUYU,,uuid:4ad8b761-7002-4d6b-97d2-9ba0c9f3ed02,136
+2026-05-11,2026-05-11,,2026-05-11,ໂຮງແຮມແພໄໝ7,Savannakhet,Kaysone Phomvihane,ນາງມະນີພອນໂຄດສົມບັດ,Female,Savannakhet,Songkhone,99,ສະຖິຕິ,District Health Office,ຫ້ອງການສາທາເມືອງສອງຄອນ,Pre-test,,"Consistency, timeliness, accuracy, completeness",Every data element should be completed in the reporting form,Data confidentiality,"Lack of role clarity, folder management, and guidance documents",Leaving cells blank instead of entering zero (0),Data validation and system assessment,Improve data quality through supervision visits and feedback,Child growth monitoring register,MCHC 2 Report,2,1,1,0,1,1,1,1,0,0,0,6,775075598,13ab715d-136d-4f54-aa4a-5c34e8660b42,2026-05-11,,,submitted_via_web,,vWHGWZ6pw32jDKdEWaJUYU,,uuid:13ab715d-136d-4f54-aa4a-5c34e8660b42,134
+2026-05-11,2026-05-15,,2026-05-15,ໂຮງແຮມແພໄໝ57,Savannakhet,Kaysone Phomvihane,ນາງມະນີພອນໂຄດສົມບັດ,Female,Savannakhet,Songkhone,99,ຫ້ອງການສາທາເມືອງ,District Health Office,ຫ້ອງການສາທາເມືອງສອງຄອນ,Post-test,,"Consistency, timeliness, accuracy, completeness",Every data element should be completed in the reporting form,Data accuracy issue,"Lack of role clarity, folder management, and guidance documents",Leaving cells blank instead of entering zero (0),Data validation and system assessment,Improve data quality through supervision visits and feedback,IMCI register,MCHC 1 Report,3,1,1,1,1,1,1,1,1,1,1,10,776576184,e38ee758-ff2a-46a9-b959-dafa241b321d,2026-05-15,,,submitted_via_web,,vWHGWZ6pw32jDKdEWaJUYU,,uuid:e38ee758-ff2a-46a9-b959-dafa241b321d,206
+2026-05-11,2026-05-11,,2026-05-11,ໂຮງແຮມແພໄໝ29,Savannakhet,Kaysone Phomvihane,ນາງເທບທິດາ ສິດທິເດດ,Female,Savannakhet,Atsaphone,2,,District Health Office,ຫ້ອງການສາທາເມືອງ,Pre-test,,"Consistency, timeliness, accuracy, completeness",Every data element should be completed in the reporting form,Data accuracy issue,"Lack of role clarity, folder management, and guidance documents",Leaving cells blank instead of entering zero (0),Data validation and system assessment,Improve data quality through supervision visits and feedback,IMCI register,MCHC 1 Report,3,1,1,1,1,1,1,1,1,1,1,10,775120811,fdbac90b-80dc-487d-ab2b-0c9d2b6c540e,2026-05-11,,,submitted_via_web,,vWHGWZ6pw32jDKdEWaJUYU,,uuid:fdbac90b-80dc-487d-ab2b-0c9d2b6c540e,156
+2026-05-15,2026-05-15,,2026-05-15,ໂຮງແຮມແພໄໝ34,Savannakhet,Kaysone Phomvihane,ນາງເທບທິດາ ສິດທິເດດ,Female,Savannakhet,Atsaphone,2,,District Health Office,ຫ້ອງການສາທາເມືອງ,Post-test,,"Consistency, timeliness, accuracy, completeness",Every data element should be completed in the reporting form,Data accuracy issue,"Lack of role clarity, folder management, and guidance documents",Leaving cells blank instead of entering zero (0),Data validation and system assessment,Improve data quality through supervision visits and feedback,IMCI register,MCHC 1 Report,3,1,1,1,1,1,1,1,1,1,1,10,776572861,c8f9dd2c-ffaa-4d11-9be3-c3fff7d3e011,2026-05-15,,,submitted_via_web,,vWHGWZ6pw32jDKdEWaJUYU,,uuid:c8f9dd2c-ffaa-4d11-9be3-c3fff7d3e011,182
+2026-05-15,2026-05-15,,2026-05-15,ໂຮງແຮມແພໄໝ65,Savannakhet,Kaysone Phomvihane,ນົກແກ້ງ ອິນທະເສນ,Male,Salavan,Salavanh,2,,District Health Office,ຫ້ອງການສາທາເມືອງ ສາລະວັນ,Post-test,,"Consistency, timeliness, accuracy, completeness",Every data element should be completed in the reporting form,Data duplication,Use of electronic systems only,Leaving cells blank instead of entering zero (0),Data validation and system assessment,Improve data quality through supervision visits and feedback,IMCI register,MCHC 1 Report,3,1,1,0,0,1,1,1,1,1,1,8,776577727,3a819099-2df0-4262-8c83-1548f6d73a75,2026-05-15,,,submitted_via_web,,vWHGWZ6pw32jDKdEWaJUYU,,uuid:3a819099-2df0-4262-8c83-1548f6d73a75,215
+2026-05-11,2026-05-11,,2026-05-11,ໂຮງແຮມແພໄໝ10,Savannakhet,Kaysone Phomvihane,ບົວສະຫວັນ ລັດຕະນະກອນ,Male,Savannakhet,Kaysone Phomvihane,1,,Provincial Health Office,ຂອສ,Pre-test,,"Storage, clarity, file size, duplication",Ensuring the data is consistent across departments,Data accuracy issue,"Lack of role clarity, folder management, and guidance documents",Leaving cells blank instead of entering zero (0),Data monitoring,Improve data quality through supervision visits and feedback,Child growth monitoring register,MCHC 2 Report,2,0,0,1,1,1,0,1,0,0,0,4,775084791,74558108-a35f-467b-a4dc-153feac68664,2026-05-11,,,submitted_via_web,,vWHGWZ6pw32jDKdEWaJUYU,,uuid:74558108-a35f-467b-a4dc-153feac68664,137
+2026-05-11,2026-05-15,,2026-05-15,ໂຮງແຮມແພໄໝ54,Savannakhet,Kaysone Phomvihane,ບົວສະຫວັນ ລັດຕະນະກອນ,Male,Savannakhet,Kaysone Phomvihane,1,,Provincial Health Office,ຂອສ,Post-test,,"Availability, access, formatting, interpretation",Every data element should be completed in the reporting form,Data accuracy issue,"Lack of role clarity, folder management, and guidance documents",Using English instead of local language,Data validation and system assessment,Improve data quality through supervision visits and feedback,IMCI register,MCHC 1 Report,3,0,1,1,1,0,1,1,1,1,1,8,776575660,5ed0ac9e-4972-4ef2-af30-c202334f4386,2026-05-15,,,submitted_via_web,,vWHGWZ6pw32jDKdEWaJUYU,,uuid:5ed0ac9e-4972-4ef2-af30-c202334f4386,203
+2026-05-11,2026-05-11,,2026-05-11,ໂຮງແຮມແພໄໝ20,Savannakhet,Kaysone Phomvihane,ມິມະໄລ ໄຊຍະໂມນີ,Female,Savannakhet,Champhone,2,,District Health Office,ສາທາເມືອງ,Pre-test,,"Consistency, timeliness, accuracy, completeness",Ensuring reports are submitted before the deadline,Data duplication,"Lack of role clarity, folder management, and guidance documents",Leaving cells blank instead of entering zero (0),Data validation and system assessment,Improve data quality through supervision visits and feedback,IMCI register,IMCI Summary Sheet,4,1,0,0,1,1,1,1,1,0,0,6,775093494,22c87382-389e-4e14-b1db-a915fe2eb8b4,2026-05-11,,,submitted_via_web,,vWHGWZ6pw32jDKdEWaJUYU,,uuid:22c87382-389e-4e14-b1db-a915fe2eb8b4,147
+2026-05-11,2026-05-15,,2026-05-15,ໂຮງແຮມແພໄໝ48,Savannakhet,Kaysone Phomvihane,ມິມະໄລ ໄຊຍະໂມນີ,Female,Savannakhet,Champhone,2,,District Health Office,ສາທາເມືອງ,Post-test,,"Consistency, timeliness, accuracy, completeness",Every data element should be completed in the reporting form,Data accuracy issue,"Lack of role clarity, folder management, and guidance documents",Leaving cells blank instead of entering zero (0),Data validation and system assessment,Improve data quality through supervision visits and feedback,IMCI register,MCHC 1 Report,3,1,1,1,1,1,1,1,1,1,1,10,776575103,99389085-107e-4d69-bda1-7cca8a1f8471,2026-05-15,,,submitted_via_web,,vWHGWZ6pw32jDKdEWaJUYU,,uuid:99389085-107e-4d69-bda1-7cca8a1f8471,197
+2026-05-11,2026-05-11,,2026-05-11,ໂຮງແຮມແພໄໝ13,Savannakhet,Kaysone Phomvihane,ລົດຈະນາ ຕົ້ນພານິດ,Female,Salavan,Lakhonepheng,2,,District Health Office,ສາທາລະນະສຸກລະຄອນເພັງ,Pre-test,,"Consistency, timeliness, accuracy, completeness",Every data element should be completed in the reporting form,Data accuracy issue,Use of electronic systems only,Leaving cells blank instead of entering zero (0),Data validation and system assessment,Improve data quality through supervision visits and feedback,IMCI register,MCHC 2 Report,4,1,1,1,0,1,1,1,1,0,0,7,775086485,b184102e-ed85-4227-9556-f2efb3eb13fb,2026-05-11,,,submitted_via_web,,vWHGWZ6pw32jDKdEWaJUYU,,uuid:b184102e-ed85-4227-9556-f2efb3eb13fb,140
+2026-05-11,2026-05-15,,2026-05-15,ໂຮງແຮມແພໄໝ52,Savannakhet,Kaysone Phomvihane,ລົດຈະນາ ຕົ້ນພານິດ,Female,Salavan,Lakhonepheng,2,,District Health Office,ສາທາລະນະສຸກເມືອງລະຄອນເພັງ,Post-test,,"Consistency, timeliness, accuracy, completeness",Every data element should be completed in the reporting form,Data accuracy issue,"Lack of role clarity, folder management, and guidance documents",Leaving cells blank instead of entering zero (0),Data monitoring,Improve data quality through supervision visits and feedback,IMCI register,MCHC 1 Report,3,1,1,1,1,1,0,1,1,1,1,9,776575586,0565240c-b53f-450a-9261-e2250c2bf163,2026-05-15,,,submitted_via_web,,vWHGWZ6pw32jDKdEWaJUYU,,uuid:0565240c-b53f-450a-9261-e2250c2bf163,201
+2026-05-15,2026-05-15,,2026-05-15,ໂຮງແຮມແພໄໝ47,Savannakhet,Kaysone Phomvihane,ລຳທຽນ ແກ້ວອາພັບ,Female,Sekong,Kaleum,3,,District Health Office,ຫ້ອງການສາທາເມືອງກະລຶມ,Post-test,,"Consistency, timeliness, accuracy, completeness",Every data element should be completed in the reporting form,Data accuracy issue,"Lack of role clarity, folder management, and guidance documents",Leaving cells blank instead of entering zero (0),Data validation and system assessment,Improve data quality through supervision visits and feedback,IMCI register,MCHC 1 Report,3,1,1,1,1,1,1,1,1,1,1,10,776574940,b5f90817-499d-4a1d-9652-52efcc346576,2026-05-15,,,submitted_via_web,,vWHGWZ6pw32jDKdEWaJUYU,,uuid:b5f90817-499d-4a1d-9652-52efcc346576,196
+2026-05-11,2026-05-11,,2026-05-11,ໂຮງແຮມແພໄໝ5,Savannakhet,Kaysone Phomvihane,ອິນທະຫວາ ລົ້ນສາຍທານ,Female,Sekong,Thateng,2,,District Health Office,ຫ້ອງການສາທາເມືອງທ່າແຕງ,Pre-test,,"Consistency, timeliness, accuracy, completeness",Ensuring reports are submitted before the deadline,Timeliness problem,"Lack of role clarity, folder management, and guidance documents",Leaving cells blank instead of entering zero (0),Data validation and system assessment,Improve data quality through supervision visits and feedback,IMCI register,MCHC 2 Report,3,1,0,0,1,1,1,1,1,0,1,7,775073758,7fddd514-f704-4411-8d0b-9248fa39424a,2026-05-11,,,submitted_via_web,,vWHGWZ6pw32jDKdEWaJUYU,,uuid:7fddd514-f704-4411-8d0b-9248fa39424a,132
+2026-05-11,2026-05-15,,2026-05-15,ໂຮງແຮມແພໄໝ58,Savannakhet,Kaysone Phomvihane,ອິນທະຫວາ ລົ້ນສາຍທານ,Female,Sekong,Thateng,2,,District Health Office,ຫ້ອງການສາທາເມືອງທ່າແຕງ,Post-test,,"Consistency, timeliness, accuracy, completeness",Ensuring reports are submitted before the deadline,Data accuracy issue,"Lack of role clarity, folder management, and guidance documents",Leaving cells blank instead of entering zero (0),Data validation and system assessment,Improve data quality through supervision visits and feedback,IMCI register,MCHC 1 Report,3,1,0,1,1,1,1,1,1,1,1,9,776576210,b57d6029-4f12-45ac-8f55-8be23d09b952,2026-05-15,,,submitted_via_web,,vWHGWZ6pw32jDKdEWaJUYU,,uuid:b57d6029-4f12-45ac-8f55-8be23d09b952,207
+2026-05-11,2026-05-11,,2026-05-11,ໂຮງແຮມແພໄໝ18,Savannakhet,Kaysone Phomvihane,ອິນປອນ ສີປະເສີດ,Female,Savannakhet,Xaybouly,2,,District Health Office,ສາທາໄຊບູລີ,Pre-test,,"Consistency, timeliness, accuracy, completeness",Ensuring reports are submitted before the deadline,Data duplication,"Lack of role clarity, folder management, and guidance documents",There is no patient's name,Budget review and procurement tracking,Improve data quality through supervision visits and feedback,IMCI register,MCHC 1 Report,3,1,0,0,1,0,0,1,1,1,1,6,775091835,1a56bb72-5d41-4609-81ed-11e76ff43062,2026-05-11,,,submitted_via_web,,vWHGWZ6pw32jDKdEWaJUYU,,uuid:1a56bb72-5d41-4609-81ed-11e76ff43062,145
+2026-05-11,2026-05-15,,2026-05-15,ໂຮງແຮມແພໄໝ55,Savannakhet,Kaysone Phomvihane,ອິນປອນ ເສິດປະເສິດ,Female,Savannakhet,Xaybouly,2,,District Health Office,ສາທາໄຊບູລີ,Post-test,,"Consistency, timeliness, accuracy, completeness",Every data element should be completed in the reporting form,Data duplication,"Lack of role clarity, folder management, and guidance documents",Leaving cells blank instead of entering zero (0),Data validation and system assessment,Improve data quality through supervision visits and feedback,IMCI register,MCHC 1 Report,3,1,1,0,1,1,1,1,1,1,1,9,776575969,a975d559-732b-4ded-82e1-d0c06bec042d,2026-05-15,,,submitted_via_web,,vWHGWZ6pw32jDKdEWaJUYU,,uuid:a975d559-732b-4ded-82e1-d0c06bec042d,204
+2026-05-12,2026-05-12,,2026-05-11,ໂຮງແຮມແພໄໝ30,Savannakhet,Kaysone Phomvihane,ອຳໄພວອນ,Female,Salavan,Salavanh,99,ແມ່ນແລະເດັກ,Provincial Health Office,ສາທາລະນະສຸກແຂວງສາລະວັນ,Pre-test,,"Consistency, timeliness, accuracy, completeness",Ensuring reports are submitted before the deadline,Data duplication,"Lack of role clarity, folder management, and guidance documents",Leaving cells blank instead of entering zero (0),Data validation and system assessment,Improve data quality through supervision visits and feedback,Child growth monitoring register,MCHC 1 Report,2,1,0,0,1,1,1,1,0,1,0,6,775541170,de67b3f0-262a-47eb-8bea-8cef139d50c1,2026-05-12,,,submitted_via_web,,vWHGWZ6pw32jDKdEWaJUYU,,uuid:de67b3f0-262a-47eb-8bea-8cef139d50c1,157
+2026-05-12,2026-05-15,,2026-05-15,ໂຮງແຮມແພໄໝ36,Savannakhet,Kaysone Phomvihane,ອຳໄພວອນ ຫຼ້າຫຼ່ຽມທະວີໄຊ,Female,Salavan,Salavanh,99,ແມ່-ເດັກ,Provincial Health Office,ຫ້ອງການສາທາລະນະສຸກແຂວງສາລະວັນ,Post-test,,"Consistency, timeliness, accuracy, completeness",Ensuring reports are submitted before the deadline,Data accuracy issue,"Lack of role clarity, folder management, and guidance documents",Leaving cells blank instead of entering zero (0),Data validation and system assessment,Train new IT staff on Excel,IMCI register,MCHC 1 Report,3,1,0,1,1,1,1,0,1,1,1,8,776573980,a468b88f-c448-4f13-9916-156bd91ae66e,2026-05-15,,,submitted_via_web,,vWHGWZ6pw32jDKdEWaJUYU,,uuid:a468b88f-c448-4f13-9916-156bd91ae66e,185
+2026-05-11,2026-05-15,,2026-05-15,ໂຮງແຮມແພໄໝ45,Savannakhet,Kaysone Phomvihane,ແກ້ວເກີດມີ  ລັດທະພອນ,Female,Savannakhet,Songkhone,2,,District Health Office,ສາທາເມືອງສອງຄອນ,Post-test,,"Consistency, timeliness, accuracy, completeness",Every data element should be completed in the reporting form,Data accuracy issue,"Lack of role clarity, folder management, and guidance documents",Leaving cells blank instead of entering zero (0),Data validation and system assessment,Improve data quality through supervision visits and feedback,IMCI register,MCHC 1 Report,3,1,1,1,1,1,1,1,1,1,1,10,776574817,eafcc849-203f-47d0-b901-4fea0fe5c4e9,2026-05-15,,,submitted_via_web,,vWHGWZ6pw32jDKdEWaJUYU,,uuid:eafcc849-203f-47d0-b901-4fea0fe5c4e9,194
+2026-05-11,2026-05-15,,2026-05-15,ໂຮງແຮມແພໄໝ49,Savannakhet,Kaysone Phomvihane,ແຂກແກ້ວ ຫຼວງເຮັງລົມບັດ,Female,Savannakhet,Phalanxay,2,,District Health Office,ຫ້ອງການສາທາລະນະສຸກເມືອງພະລານໄຊ,Post-test,,"Consistency, timeliness, accuracy, completeness",Every data element should be completed in the reporting form,Data accuracy issue,"Lack of role clarity, folder management, and guidance documents",Leaving cells blank instead of entering zero (0),Data validation and system assessment,Improve data quality through supervision visits and feedback,IMCI register,MCHC 1 Report,3,1,1,1,1,1,1,1,1,1,1,10,776575205,3b75424d-f66b-4ee0-a720-cafd40a5ed31,2026-05-15,,,submitted_via_web,,vWHGWZ6pw32jDKdEWaJUYU,,uuid:3b75424d-f66b-4ee0-a720-cafd40a5ed31,198
+2026-05-11,2026-05-11,,2026-05-11,ໂຮງແຮມແພໄໝ15,Savannakhet,Kaysone Phomvihane,ແສງນາພອນ ວິພົນຄຳເຍືອງ,Male,Sekong,Dakcheung,4,,District Health Office,ສາທາລະນະສຸກເມືອງດາກຈືງ,Pre-test,,"Consistency, timeliness, accuracy, completeness",Every data element should be completed in the reporting form,Data accuracy issue,"Lack of role clarity, folder management, and guidance documents",Leaving cells blank instead of entering zero (0),Data validation and system assessment,Improve data quality through supervision visits and feedback,IMCI register,MCHC 2 Report,2,1,1,1,1,1,1,1,1,0,0,8,775089180,2cadb198-694e-46e9-91a0-db028c4cf1a2,2026-05-11,,,submitted_via_web,,vWHGWZ6pw32jDKdEWaJUYU,,uuid:2cadb198-694e-46e9-91a0-db028c4cf1a2,142
+2026-05-11,2026-05-15,,2026-05-15,ໂຮງແຮມແພໄໝ63,Savannakhet,Kaysone Phomvihane,ແສງນາພອນ ວິພົນຄຳເຍືອງ,Male,Sekong,Dakcheung,99,ສະຖິຕິ ສາທາເມືອງດາກຈືງ,District Health Office,ສາທາເມືອງດາກຈືງ,Post-test,,"Consistency, timeliness, accuracy, completeness",Every data element should be completed in the reporting form,Data accuracy issue,"Lack of role clarity, folder management, and guidance documents",Leaving cells blank instead of entering zero (0),Data monitoring,Improve data quality through supervision visits and feedback,IMCI register,MCHC 2 Report,3,1,1,1,1,1,0,1,1,0,1,8,776577231,ec81a8a7-7b77-4d83-a175-d6cbbc150d3b,2026-05-15,,,submitted_via_web,,vWHGWZ6pw32jDKdEWaJUYU,,uuid:ec81a8a7-7b77-4d83-a175-d6cbbc150d3b,213
+`;
+
+            const [rawData, setRawData] = useState([]);
+            const [filteredData, setFilteredData] = useState([]);
+            const [provinces, setProvinces] = useState([]);
+            const [selectedProvince, setSelectedProvince] = useState("All");
+            const [provinceKey, setProvinceKey] = useState("province");
+            
+            // ຖ້າມີຂໍ້ມູນຝັງໄວ້ ໃຫ້ເອົາຊື່ embeddedFileName ມາເປັນຫົວຂໍ້
+            const defaultTitle = (embeddedCSVData && embeddedCSVData.trim() !== "" && embeddedFileName) 
+                ? `${embeddedFileName} - ${translations['lo'].appTitleDefault}` 
+                : translations['lo'].appTitleDefault;
+            const [dashboardTitle, setDashboardTitle] = useState(defaultTitle);
+            
+            const [questionsMap, setQuestionsMap] = useState([]);
+            const [maxScore, setMaxScore] = useState(0);
+            
+            const [customInstruction, setCustomInstruction] = useState("");
+            const [aiRecommendation, setAiRecommendation] = useState("");
+            const [isAiLoading, setIsAiLoading] = useState(false);
+            const [aiError, setAiError] = useState("");
+            const [sortConfig, setSortConfig] = useState({ key: 'key', direction: 'asc' });
+            const [totalScoreKey, setTotalScoreKey] = useState("Total score");
+            const [isTranslatingQuestions, setIsTranslatingQuestions] = useState(false);
+            const isTranslatingRef = useRef(false);
+
+            // 2. ເພີ່ມ useEffect ເພື່ອໂຫຼດຂໍ້ມູນ CSV ທີ່ຝັງໄວ້ອັດຕະໂນມັດເມື່ອເປີດແອັບ
+            useEffect(() => {
+                if (embeddedCSVData && embeddedCSVData.trim() !== "") {
+                    const parsedData = parseCSV(embeddedCSVData);
+                    if (parsedData.length > 0) {
+                        const headers = Object.keys(parsedData[0]);
+                        processExcelData(parsedData, headers);
+                    }
+                }
+            }, []);
+
+            // --- 1. File Upload & Data Processing ---
+            const handleFileUpload = (event) => {
+                const file = event.target.files[0];
+                if (file) {
+                    const fileNameWithoutExt = file.name.replace(/\.[^/.]+$/, "");
+                    // ເມື່ອອັບໂຫຼດໄຟລ໌ໃໝ່ ໃຫ້ປ່ຽນໄປໃຊ້ຊື່ໄຟລ໌ທີ່ອັບໂຫຼດແທນ
+                    const newTitle = `${fileNameWithoutExt} - ${translations[lang].appTitleDefault}`;
+                    setDashboardTitle(newTitle);
+                    document.title = newTitle;
+
+                    const reader = new FileReader();
+                    reader.onload = (e) => {
+                        const data = new Uint8Array(e.target.result);
+                        const workbook = window.XLSX.read(data, { type: 'array' });
+                        const firstSheetName = workbook.SheetNames[0];
+                        const worksheet = workbook.Sheets[firstSheetName];
+                        const json = window.XLSX.utils.sheet_to_json(worksheet, { defval: "" });
+                        if (json.length > 0) {
+                            const headers = Object.keys(json[0]);
+                            processExcelData(json, headers);
+                        }
+                    };
+                    reader.readAsArrayBuffer(file);
+                }
+            };
+
+            const processExcelData = (data, headers) => {
+                const calCols = headers.filter(h => /^cal\d+/i.test(h));
+                
+                calCols.sort((a, b) => {
+                    const numA = parseInt(a.match(/\d+/)[0]);
+                    const numB = parseInt(b.match(/\d+/)[0]);
+                    return numA - numB;
+                });
+
+                let maxCalIndex = -1;
+                calCols.forEach(cal => {
+                    const idx = headers.indexOf(cal);
+                    if (idx > maxCalIndex) {
+                        maxCalIndex = idx;
+                    }
+                });
+
+                if (maxCalIndex !== -1 && maxCalIndex + 1 < headers.length) {
+                    setTotalScoreKey(headers[maxCalIndex + 1]);
+                } else {
+                    setTotalScoreKey("Total score");
+                }
+
+                const qMap = [];
+                calCols.forEach(cal => {
+                    const numMatch = cal.match(/\d+/);
+                    if (numMatch) {
+                        const num = numMatch[0];
+                        const qText = headers.find(h => {
+                            const cleanH = h.trim();
+                            const regex = new RegExp(`^Q?\\s*${num}(?:[\\.\\)\\s:_-]|$)`, 'i');
+                            return regex.test(cleanH);
+                        }) || `Question ${num}`;
+                        
+                        qMap.push({ key: cal, originalText: qText, translatedText: null });
+                    }
+                });
+                
+                setQuestionsMap(qMap);
+                setMaxScore(calCols.length);
+
+                const pKey = headers.find(h => h.toLowerCase().trim() === 'province') || 'province';
+                setProvinceKey(pKey);
+
+                const uniqueProvinces = [...new Set(data.map(row => row[pKey]).filter(Boolean))];
+                setProvinces(uniqueProvinces.sort());
+
+                setRawData(data);
+                setFilteredData(data);
+            };
+
+            const clearData = () => {
+                setRawData([]);
+                setFilteredData([]);
+                setProvinces([]);
+                setSelectedProvince("All");
+                setQuestionsMap([]);
+                setMaxScore(0);
+                setAiRecommendation("");
+                setCustomInstruction("");
+                setAiError("");
+                setSortConfig({ key: 'key', direction: 'asc' });
+                setTotalScoreKey("Total score");
+                
+                // ກັບຄືນໄປໃຊ້ຊື່ຕົ້ນສະບັບ ຫຼື ຊື່ທີ່ຝັງໄວ້
+                const resetTitle = (embeddedCSVData && embeddedCSVData.trim() !== "" && embeddedFileName) 
+                    ? `${embeddedFileName} - ${translations[lang].appTitleDefault}` 
+                    : translations[lang].appTitleDefault;
+                setDashboardTitle(resetTitle);
+                document.title = resetTitle;
+                
+                const fileInput = document.getElementById("fileUploadInput");
+                if (fileInput) fileInput.value = "";
+            };
+
+            const translateQuestionsAuto = async () => {
+                if (questionsMap.length === 0) return;
+                
+                isTranslatingRef.current = true;
+                setIsTranslatingQuestions(true);
+                
+                try {
+                    const prompt = "Translate the following list of questions into Lao language. Maintain the exact meaning. Respond ONLY with a valid JSON object containing an array of the translated strings under the key 'translations'.";
+                    const questionsList = questionsMap.map((q, i) => `${i+1}. ${q.originalText}`).join('\n');
+                    const fullPrompt = `${prompt}\n\nQuestions:\n${questionsList}`;
+
+                    const payload = {
+                        contents: [{ parts: [{ text: fullPrompt }] }],
+                        generationConfig: {
+                            responseMimeType: "application/json",
+                            responseSchema: {
+                                type: "OBJECT",
+                                properties: {
+                                    translations: {
+                                        type: "ARRAY",
+                                        items: { type: "STRING" }
+                                    }
+                                }
+                            }
+                        }
+                    };
+
+                    const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-09-2025:generateContent?key=${apiKey}`;
+                    const result = await fetchWithRetry(url, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(payload)
+                    });
+
+                    const textResponse = result.candidates?.[0]?.content?.parts?.[0]?.text;
+                    if (textResponse) {
+                        const parsed = JSON.parse(textResponse);
+                        if (parsed.translations && parsed.translations.length === questionsMap.length) {
+                            const newQMap = questionsMap.map((q, i) => ({
+                                ...q,
+                                translatedText: parsed.translations[i] 
+                            }));
+                            setQuestionsMap(newQMap);
+                        }
+                    }
+                } catch (error) {
+                    console.error("Translation Error:", error);
+                } finally {
+                    setIsTranslatingQuestions(false);
+                    isTranslatingRef.current = false;
+                }
+            };
+
+            useEffect(() => {
+                if (lang === 'lo' && questionsMap.length > 0) {
+                    if (questionsMap[0].translatedText === null && !isTranslatingRef.current) {
+                        translateQuestionsAuto();
+                    }
+                }
+            }, [lang, questionsMap]);
+
+            useEffect(() => {
+                if (selectedProvince === "All") {
+                    setFilteredData(rawData);
+                } else {
+                    setFilteredData(rawData.filter(row => row[provinceKey] === selectedProvince));
+                }
+                setAiRecommendation("");
+            }, [selectedProvince, rawData, provinceKey, lang]);
+
+            const kpis = useMemo(() => {
+                const preData = filteredData.filter(d => String(d['Is this pre or post test?'] || '').toLowerCase().includes('pre'));
+                const postData = filteredData.filter(d => String(d['Is this pre or post test?'] || '').toLowerCase().includes('post'));
+                
+                const getAvg = (dataArr) => {
+                    if (dataArr.length === 0) return "0.00";
+                    const sum = dataArr.reduce((acc, row) => acc + (parseFloat(row[totalScoreKey]) || 0), 0);
+                    return (sum / dataArr.length).toFixed(2);
+                };
+
+                const males = filteredData.filter(d => String(d['Gender'] || '').toLowerCase() === 'male').length;
+                const females = filteredData.filter(d => String(d['Gender'] || '').toLowerCase() === 'female').length;
+
+                return {
+                    total: filteredData.length,
+                    males,
+                    females,
+                    preCount: preData.length,
+                    postCount: postData.length,
+                    preAvg: getAvg(preData),
+                    postAvg: getAvg(postData)
+                };
+            }, [filteredData, totalScoreKey]);
+
+            const questionStats = useMemo(() => {
+                if (questionsMap.length === 0 || filteredData.length === 0) return [];
+
+                const preData = filteredData.filter(d => String(d['Is this pre or post test?'] || '').toLowerCase().includes('pre'));
+                const postData = filteredData.filter(d => String(d['Is this pre or post test?'] || '').toLowerCase().includes('post'));
+
+                const calcPercent = (dataArr, calKey) => {
+                    if (dataArr.length === 0) return 0;
+                    const sum = dataArr.reduce((acc, row) => acc + (parseInt(row[calKey]) || 0), 0);
+                    return ((sum / dataArr.length) * 100).toFixed(1);
+                };
+
+                const stats = questionsMap.map(q => {
+                    const prePercent = parseFloat(calcPercent(preData, q.key));
+                    const postPercent = parseFloat(calcPercent(postData, q.key));
+                    
+                    const displayText = (lang === 'lo' && q.translatedText) ? q.translatedText : q.originalText;
+
+                    return {
+                        ...q,
+                        text: displayText,
+                        prePercent,
+                        postPercent,
+                        improvement: (postPercent - prePercent).toFixed(1)
+                    };
+                });
+
+                return stats;
+            }, [filteredData, questionsMap, lang]);
+
+            const bottomQuestions = useMemo(() => {
+                return [...questionStats].sort((a, b) => a.postPercent - b.postPercent).slice(0, 4); 
+            }, [questionStats]);
+
+            const sortedQuestionStats = useMemo(() => {
+                let sortableItems = [...questionStats];
+                if (sortConfig !== null) {
+                    sortableItems.sort((a, b) => {
+                        let aVal = a[sortConfig.key];
+                        let bVal = b[sortConfig.key];
+
+                        if (sortConfig.key === 'key') {
+                            aVal = parseInt(String(aVal).match(/\d+/)?.[0] || 0);
+                            bVal = parseInt(String(bVal).match(/\d+/)?.[0] || 0);
+                        } else if (sortConfig.key === 'improvement') {
+                            aVal = parseFloat(aVal);
+                            bVal = parseFloat(bVal);
+                        } else if (typeof aVal === 'string') {
+                            aVal = aVal.toLowerCase();
+                            bVal = bVal.toLowerCase();
+                        }
+
+                        if (aVal < bVal) {
+                            return sortConfig.direction === 'asc' ? -1 : 1;
+                        }
+                        if (aVal > bVal) {
+                            return sortConfig.direction === 'asc' ? 1 : -1;
+                        }
+                        return 0;
+                    });
+                }
+                return sortableItems;
+            }, [questionStats, sortConfig]);
+
+            const requestSort = (key) => {
+                let direction = 'asc';
+                if (sortConfig && sortConfig.key === key && sortConfig.direction === 'asc') {
+                    direction = 'desc';
+                }
+                setSortConfig({ key, direction });
+            };
+
+            const orgStats = useMemo(() => {
+                const orgs = {};
+                filteredData.forEach(row => {
+                    const org = row['Organization type:'] || 'Unknown';
+                    const isPre = String(row['Is this pre or post test?'] || '').toLowerCase().includes('pre');
+                    const score = parseFloat(row[totalScoreKey]) || 0;
+
+                    if (!orgs[org]) orgs[org] = { org, preSum: 0, preCount: 0, postSum: 0, postCount: 0 };
+                    
+                    if (isPre) {
+                        orgs[org].preSum += score;
+                        orgs[org].preCount += 1;
+                    } else {
+                        orgs[org].postSum += score;
+                        orgs[org].postCount += 1;
+                    }
+                });
+
+                return Object.values(orgs).map(o => ({
+                    name: o.org,
+                    Pre_test: o.preCount ? parseFloat((o.preSum / o.preCount).toFixed(2)) : 0,
+                    Post_test: o.postCount ? parseFloat((o.postSum / o.postCount).toFixed(2)) : 0,
+                })).filter(o => o.Pre_test > 0 || o.Post_test > 0);
+            }, [filteredData, totalScoreKey]);
+
+            const getAIRecommendation = async () => {
+                if (bottomQuestions.length === 0) return;
+                
+                setIsAiLoading(true);
+                setAiError("");
+                setAiRecommendation("");
+
+                const questionTextList = bottomQuestions.map((q, i) => `${i+1}. ${q.text} (${t.repScore}: ${q.postPercent}%)`).join('\n');
+                
+                const customPart = customInstruction.trim() ? `\n\nAdditional user instructions to consider for your advice:\n"${customInstruction.trim()}"` : "";
+
+                const prompt = `
+                    As a Pre- and Post-Test analysis training expert.
+                    These are the test questions where participants scored the lowest (bottom ${bottomQuestions.length}) after the training:
+                    
+                    ${questionTextList}
+                    ${customPart}
+                    
+                    Please write brief, concise advice (max 3 paragraphs) ${t.aiPromptLang} 
+                    suggesting how trainers should improve their teaching methods or what topics to emphasize more in the next session for these specific topics.
+                    Ensure your final response is translated entirely into ${t.aiPromptLang}.
+                `;
+
+                try {
+                    const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-09-2025:generateContent?key=${apiKey}`;
+                    const payload = {
+                        contents: [{ parts: [{ text: prompt }] }],
+                        systemInstruction: { parts: [{ text: t.aiSystemInstruction }] }
+                    };
+
+                    const result = await fetchWithRetry(url, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(payload)
+                    });
+
+                    const text = result.candidates?.[0]?.content?.parts?.[0]?.text;
+                    if (text) {
+                        setAiRecommendation(text);
+                    } else {
+                        throw new Error("Invalid response format");
+                    }
+                } catch (error) {
+                    console.error("AI Error:", error);
+                    setAiError(t.aiError);
+                } finally {
+                    setIsAiLoading(false);
+                }
+            };
+
+            const exportNarrativeReport = () => {
+                const aiText = aiRecommendation 
+                    ? aiRecommendation.replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>').replace(/\n/g, '<br/>') 
+                    : t.repNoAi;
+                
+                const customInstructionHtml = customInstruction.trim() 
+                    ? `<p style="color: #4b5563; font-style: italic; font-size: 0.9em;">* ${t.customPromptLabel} ${customInstruction}</p>` 
+                    : "";
+                
+                const htmlContent = `
+                    <html xmlns:o='urn:schemas-microsoft-com:office:office' xmlns:w='urn:schemas-microsoft-com:office:word' xmlns='http://www.w3.org/TR/REC-html40'>
+                    <head><meta charset='utf-8'><title>${dashboardTitle}</title></head>
+                    <body style="font-family: 'Phetsarath OT', 'Saysettha OT', sans-serif;">
+                        <h2 style="text-align: center;">${t.reportTitle}</h2>
+                        <h3 style="text-align: center; color: #1e40af;">${dashboardTitle}</h3>
+                        <br/>
+                        <h3>${t.repSec1}</h3>
+                        <ul>
+                            <li>${t.repTotal} ${kpis.total} ${t.times} (Pre-test: ${kpis.preCount}, Post-test: ${kpis.postCount})</li>
+                            <li>${t.repGender} ${kpis.females} ${t.repMale} ${kpis.males} ${t.repPeople}</li>
+                        </ul>
+                        <h3>${t.repSec2}</h3>
+                        <ul>
+                            <li>${t.repPre} ${kpis.preAvg} / ${maxScore}</li>
+                            <li>${t.repPost} ${kpis.postAvg} / ${maxScore}</li>
+                            <li>${t.repImprov} +${(kpis.postAvg - kpis.preAvg).toFixed(2)} ${t.repPoints}</li>
+                        </ul>
+                        <h3>${t.repSec3}</h3>
+                        <ul>
+                            ${bottomQuestions.map(q => `<li>${q.text} (${t.repScore}: ${q.postPercent}%)</li>`).join('')}
+                        </ul>
+                        <h3>${t.repSec4}</h3>
+                        ${customInstructionHtml}
+                        <p>${aiText}</p>
+                    </body>
+                    </html>
+                `;
+
+                const blob = new Blob(['\ufeff', htmlContent], {
+                    type: 'application/msword'
+                });
+                const url = URL.createObjectURL(blob);
+                const link = document.createElement('a');
+                link.href = url;
+                
+                const safeFileName = dashboardTitle.replace(/[^a-zA-Z0-9\u0E80-\u0EFF\s_-]/g, "_").trim();
+                link.download = `${safeFileName || 'Export'}_Report_${lang.toUpperCase()}.doc`;
+                
+                document.body.appendChild(link);
+                link.click();
+                document.body.removeChild(link);
+                URL.revokeObjectURL(url);
+            };
+
+            const exportExcelReport = () => {
+                const wb = window.XLSX.utils.book_new();
+                const wsData = []; 
+
+                // 1. KPI Section
+                wsData.push([`--- KPI Summary ---`]);
+                wsData.push(["Metric", "Value"]);
+                wsData.push([t.totalParticipants, kpis.total]);
+                wsData.push(["Pre-test Count", kpis.preCount]);
+                wsData.push(["Post-test Count", kpis.postCount]);
+                wsData.push(["Females", kpis.females]);
+                wsData.push(["Males", kpis.males]);
+                wsData.push([t.avgPre, kpis.preAvg]);
+                wsData.push([t.avgPost, kpis.postAvg]);
+                wsData.push([t.increased, (kpis.postAvg - kpis.preAvg).toFixed(2)]);
+                
+                wsData.push([]); 
+                wsData.push([]);
+
+                // 2. Questions Section
+                wsData.push([`--- ${t.qTableTitle} ---`]);
+                wsData.push([t.code, t.qTopic, "Pre-test (%)", "Post-test (%)", t.improvement]);
+                questionStats.forEach(q => {
+                    wsData.push([
+                        q.key.toUpperCase(),
+                        q.text,
+                        q.prePercent,
+                        q.postPercent,
+                        q.improvement
+                    ]);
+                });
+
+                wsData.push([]);
+                wsData.push([]);
+
+                // 3. Organization Section
+                wsData.push([`--- ${t.orgChartTitle} ---`]);
+                wsData.push(["Organization", t.preTestName, t.postTestName]);
+                orgStats.forEach(o => {
+                    wsData.push([
+                        o.name,
+                        o.Pre_test,
+                        o.Post_test
+                    ]);
+                });
+
+                const ws = window.XLSX.utils.aoa_to_sheet(wsData);
+                window.XLSX.utils.book_append_sheet(wb, ws, "Analysis Report");
+
+                const safeFileName = dashboardTitle.replace(/[^a-zA-Z0-9\u0E80-\u0EFF\s_-]/g, "_").trim();
+                window.XLSX.writeFile(wb, `${safeFileName || 'Export'}_Data_${lang.toUpperCase()}.xlsx`);
+            };
+
+            return (
+                <div className="min-h-screen pb-12">
+                    <nav className="bg-blue-800 text-white shadow-md p-4 sticky top-0 z-50">
+                        <div className="max-w-7xl mx-auto flex flex-col md:flex-row justify-between items-center gap-4">
+                            <h1 className="text-xl lg:text-2xl font-bold flex items-center gap-2">
+                                <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M3 3v18h18"/><path d="m19 9-5 5-4-4-3 3"/></svg>
+                                {dashboardTitle}
+                            </h1>
+                            
+                            <div className="flex flex-wrap items-center gap-3">
+                                <div className="flex bg-blue-700 rounded p-1 shadow-inner">
+                                    <button 
+                                        onClick={() => setLang('lo')} 
+                                        className={`px-3 py-1 text-sm rounded transition ${lang === 'lo' ? 'bg-white text-blue-800 font-bold shadow' : 'text-blue-100 hover:text-white'}`}
+                                    >
+                                        ລາວ
+                                    </button>
+                                    <button 
+                                        onClick={() => setLang('en')} 
+                                        className={`px-3 py-1 text-sm rounded transition ${lang === 'en' ? 'bg-white text-blue-800 font-bold shadow' : 'text-blue-100 hover:text-white'}`}
+                                    >
+                                        EN
+                                    </button>
+                                </div>
+
+                                {rawData.length > 0 && (
+                                    <>
+                                        <button 
+                                            onClick={clearData}
+                                            className="bg-red-500 hover:bg-red-600 text-white text-sm px-3 py-1.5 rounded flex items-center gap-2 shadow transition"
+                                        >
+                                            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/><line x1="10" x2="10" y1="11" y2="17"/><line x1="14" x2="14" y1="11" y2="17"/></svg>
+                                            {t.clearBtn}
+                                        </button>
+                                        <button 
+                                            onClick={exportNarrativeReport}
+                                            className="bg-green-600 hover:bg-green-700 text-white text-sm px-3 py-1.5 rounded flex items-center gap-2 shadow transition"
+                                        >
+                                            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M15 18a3 3 0 1 0-6 0"/><path d="M15 18v-8a3 3 0 1 0-6 0v8"/><path d="M15 18a3 3 0 1 1-6 0"/><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/></svg>
+                                            {t.exportBtn}
+                                        </button>
+                                        <button 
+                                            onClick={exportExcelReport}
+                                            className="bg-emerald-600 hover:bg-emerald-700 text-white text-sm px-3 py-1.5 rounded flex items-center gap-2 shadow transition"
+                                        >
+                                            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><path d="M8 13h2"/><path d="M8 17h2"/><path d="M14 13h2"/><path d="M14 17h2"/></svg>
+                                            {t.exportExcelBtn}
+                                        </button>
+                                    </>
+                                )}
+                                <div className="bg-blue-700 rounded p-1 flex items-center">
+                                    <label className="text-sm font-medium mr-2 ml-2">{t.provinceLabel}</label>
+                                    <select 
+                                        className="bg-white text-black text-sm rounded px-2 py-1 outline-none max-w-[150px] truncate"
+                                        value={selectedProvince}
+                                        onChange={(e) => setSelectedProvince(e.target.value)}
+                                    >
+                                        <option value="All">{t.allProvinces}</option>
+                                        {provinces.map(p => <option key={p} value={p}>{p}</option>)}
+                                    </select>
+                                </div>
+                            </div>
+                        </div>
+                    </nav>
+
+                    <div className="max-w-7xl mx-auto mt-6 px-4">
+                        {rawData.length === 0 && (
+                            <div className="bg-white p-8 rounded-xl shadow-sm text-center border-2 border-dashed border-gray-300 mb-6">
+                                <h2 className="text-xl font-semibold mb-2">{t.startAnalysis}</h2>
+                                <p className="text-gray-500 mb-4">{t.uploadDesc}</p>
+                                <label className="cursor-pointer bg-blue-600 hover:bg-blue-700 text-white py-2 px-4 rounded-lg shadow transition inline-flex items-center gap-2">
+                                    <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" x2="12" y1="3" y2="15"/></svg>
+                                    {t.uploadBtn}
+                                    <input id="fileUploadInput" type="file" accept=".xlsx, .xls" onChange={handleFileUpload} className="hidden" />
+                                </label>
+                            </div>
+                        )}
+
+                        {rawData.length > 0 && (
+                            <div className="space-y-6">
+                                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+                                    <div className="bg-white p-4 rounded-xl shadow-sm border-l-4 border-blue-500">
+                                        <div className="text-gray-500 text-sm font-medium">{t.totalParticipants}</div>
+                                        <div className="text-3xl font-bold text-gray-800">{kpis.total} <span className="text-sm font-normal text-gray-500">{t.times}</span></div>
+                                        <div className="text-xs text-gray-400 mt-1">Pre: {kpis.preCount} | Post: {kpis.postCount}</div>
+                                    </div>
+                                    <div className="bg-white p-4 rounded-xl shadow-sm border-l-4 border-pink-500">
+                                        <div className="text-gray-500 text-sm font-medium">{t.genderRatio}</div>
+                                        <div className="text-3xl font-bold text-gray-800 flex items-baseline gap-2">
+                                            <span className="text-pink-500">{kpis.females}</span>
+                                            <span className="text-lg text-gray-400">/</span>
+                                            <span className="text-blue-500">{kpis.males}</span>
+                                        </div>
+                                        <div className="text-xs text-gray-400 mt-1">{t.genderDesc}</div>
+                                    </div>
+                                    <div className="bg-white p-4 rounded-xl shadow-sm border-l-4 border-yellow-500">
+                                        <div className="text-gray-500 text-sm font-medium">{t.avgPre}</div>
+                                        <div className="text-3xl font-bold text-gray-800">{kpis.preAvg} <span className="text-sm font-normal text-gray-500">/ {maxScore}</span></div>
+                                        <div className="text-xs text-gray-400 mt-1">{t.avgPreSub}</div>
+                                    </div>
+                                    <div className="bg-white p-4 rounded-xl shadow-sm border-l-4 border-green-500">
+                                        <div className="text-gray-500 text-sm font-medium">{t.avgPost}</div>
+                                        <div className="text-3xl font-bold text-gray-800">{kpis.postAvg} <span className="text-sm font-normal text-gray-500">/ {maxScore}</span></div>
+                                        <div className="text-xs text-green-600 font-medium mt-1 flex items-center">
+                                            <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="mr-1"><polyline points="22 7 13.5 15.5 8.5 10.5 2 17"/><polyline points="16 7 22 7 22 13"/></svg>
+                                            {t.increased} +{(kpis.postAvg - kpis.preAvg).toFixed(2)}
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                                    <div className="lg:col-span-2 bg-white rounded-xl shadow-sm overflow-hidden flex flex-col">
+                                        <div className="p-4 border-b border-gray-100 bg-gray-50 flex justify-between items-center flex-wrap gap-2">
+                                            <div className="flex items-center gap-3">
+                                                <h3 className="font-semibold text-gray-800">{t.qTableTitle}</h3>
+                                                {isTranslatingQuestions && (
+                                                    <span className="bg-indigo-100 text-indigo-700 text-xs px-2 py-1 rounded flex items-center gap-1">
+                                                        <svg className="animate-spin h-3 w-3" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24"><circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle><path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path></svg>
+                                                        {t.translateLoading}
+                                                    </span>
+                                                )}
+                                            </div>
+                                            <span className="text-xs bg-blue-100 text-blue-800 px-2 py-1 rounded">Click Header to Sort</span>
+                                        </div>
+                                        <div className="overflow-x-auto custom-scrollbar flex-1">
+                                            <table className="w-full text-left border-collapse min-w-[600px]">
+                                                <thead>
+                                                    <tr className="bg-gray-50 text-gray-600 text-sm select-none">
+                                                        <th className="p-3 border-b border-gray-200 cursor-pointer hover:bg-gray-200 transition" onClick={() => requestSort('key')}>
+                                                            <div className="flex items-center gap-1">{t.code} {sortConfig.key === 'key' ? (sortConfig.direction === 'asc' ? '↑' : '↓') : <span className="text-gray-300">↕</span>}</div>
+                                                        </th>
+                                                        <th className="p-3 border-b border-gray-200 w-1/2 cursor-pointer hover:bg-gray-200 transition" onClick={() => requestSort('text')}>
+                                                            <div className="flex items-center gap-1">{t.qTopic} {sortConfig.key === 'text' ? (sortConfig.direction === 'asc' ? '↑' : '↓') : <span className="text-gray-300">↕</span>}</div>
+                                                        </th>
+                                                        <th className="p-3 border-b border-gray-200 text-center cursor-pointer hover:bg-gray-200 transition" onClick={() => requestSort('prePercent')}>
+                                                            <div className="flex items-center justify-center gap-1">Pre-test (%) {sortConfig.key === 'prePercent' ? (sortConfig.direction === 'asc' ? '↑' : '↓') : <span className="text-gray-300">↕</span>}</div>
+                                                        </th>
+                                                        <th className="p-3 border-b border-gray-200 text-center cursor-pointer hover:bg-gray-200 transition" onClick={() => requestSort('postPercent')}>
+                                                            <div className="flex items-center justify-center gap-1">Post-test (%) {sortConfig.key === 'postPercent' ? (sortConfig.direction === 'asc' ? '↑' : '↓') : <span className="text-gray-300">↕</span>}</div>
+                                                        </th>
+                                                        <th className="p-3 border-b border-gray-200 text-right cursor-pointer hover:bg-gray-200 transition" onClick={() => requestSort('improvement')}>
+                                                            <div className="flex items-center justify-end gap-1">{t.improvement} {sortConfig.key === 'improvement' ? (sortConfig.direction === 'asc' ? '↑' : '↓') : <span className="text-gray-300">↕</span>}</div>
+                                                        </th>
+                                                    </tr>
+                                                </thead>
+                                                <tbody>
+                                                    {sortedQuestionStats.map((q, idx) => (
+                                                        <tr key={q.key} className="border-b border-gray-100 hover:bg-blue-50 transition">
+                                                            <td className="p-3 text-sm text-gray-500">{q.key.toUpperCase()}</td>
+                                                            <td className="p-3 text-sm text-gray-800 truncate max-w-xs" title={q.text}>{q.text}</td>
+                                                            <td className="p-3 text-sm text-center">
+                                                                <div className="w-full bg-gray-200 rounded-full h-1.5 mb-1"><div className="bg-yellow-400 h-1.5 rounded-full" style={{width: `${q.prePercent}%`}}></div></div>
+                                                                {q.prePercent}%
+                                                            </td>
+                                                            <td className="p-3 text-sm text-center font-medium">
+                                                                <div className="w-full bg-gray-200 rounded-full h-1.5 mb-1"><div className="bg-green-500 h-1.5 rounded-full" style={{width: `${q.postPercent}%`}}></div></div>
+                                                                {q.postPercent}%
+                                                            </td>
+                                                            <td className={`p-3 text-sm text-right font-semibold ${q.improvement > 0 ? 'text-green-600' : 'text-red-500'}`}>
+                                                                {q.improvement > 0 ? '+' : ''}{q.improvement}%
+                                                            </td>
+                                                        </tr>
+                                                    ))}
+                                                </tbody>
+                                            </table>
+                                        </div>
+                                    </div>
+
+                                    <div className="bg-white rounded-xl shadow-sm flex flex-col border border-purple-100">
+                                        <div className="p-4 border-b border-purple-100 bg-purple-50 flex items-center gap-2 rounded-t-xl">
+                                            <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="text-purple-600"><path d="M12 2v20"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>
+                                            <h3 className="font-semibold text-purple-900">{t.aiTitle}</h3>
+                                        </div>
+                                        <div className="p-4 flex-1 flex flex-col">
+                                            <p className="text-sm text-gray-600 mb-3">
+                                                {t.aiDesc} (Bottom {bottomQuestions.length}):
+                                            </p>
+                                            <ul className="space-y-2 mb-4 flex-1">
+                                                {bottomQuestions.map((q, i) => (
+                                                    <li key={i} className="text-xs p-2 bg-red-50 text-red-800 border border-red-100 rounded flex gap-2 items-start">
+                                                        <span className="font-bold">{i+1}.</span>
+                                                        <span className="line-clamp-2" title={q.text}>{q.text}</span>
+                                                        <span className="ml-auto font-bold">{q.postPercent}%</span>
+                                                    </li>
+                                                ))}
+                                            </ul>
+
+                                            {!aiRecommendation && !isAiLoading && (
+                                                <div className="mb-4 mt-2">
+                                                    <label className="block text-xs font-medium text-gray-700 mb-1">{t.customPromptLabel}</label>
+                                                    <textarea 
+                                                        className="w-full text-sm border border-gray-300 rounded p-2 focus:outline-none focus:ring-2 focus:ring-purple-500 focus:border-transparent resize-none"
+                                                        rows="2"
+                                                        placeholder={t.customPromptPlaceholder}
+                                                        value={customInstruction}
+                                                        onChange={(e) => setCustomInstruction(e.target.value)}
+                                                    ></textarea>
+                                                </div>
+                                            )}
+
+                                            {!aiRecommendation && !isAiLoading && (
+                                                <button 
+                                                    onClick={getAIRecommendation}
+                                                    className="w-full bg-purple-600 hover:bg-purple-700 text-white text-sm font-medium py-2 rounded shadow transition flex justify-center items-center gap-2"
+                                                >
+                                                    <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m21.64 3.64-1.28-1.28a1.21 1.21 0 0 0-1.72 0L2.36 18.64a1.21 1.21 0 0 0 0 1.72l1.28 1.28a1.2 1.2 0 0 0 1.72 0L21.64 5.36a1.2 1.2 0 0 0 0-1.72Z"/><path d="m14 7 3 3"/><path d="M5 6v4"/><path d="M19 14v4"/><path d="M10 2v2"/><path d="M7 8H3"/><path d="M21 16h-4"/><path d="M11 3H9"/></svg>
+                                                    {t.generateAiBtn}
+                                                </button>
+                                            )}
+
+                                            {isAiLoading && (
+                                                <div className="text-center py-4 text-purple-600 text-sm flex flex-col items-center gap-2">
+                                                    <svg className="animate-spin h-6 w-6" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24"><circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle><path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path></svg>
+                                                    {t.aiLoading}
+                                                </div>
+                                            )}
+
+                                            {aiError && <div className="text-red-500 text-xs mt-2 text-center">{aiError}</div>}
+
+                                            {aiRecommendation && (
+                                                <div className="mt-2 bg-purple-50 p-3 rounded border border-purple-100 h-48 overflow-y-auto custom-scrollbar text-sm text-gray-800 leading-relaxed">
+                                                    {aiRecommendation.split('\n').map((line, i) => {
+                                                        const parts = line.split(/(\*\*.*?\*\*)/g);
+                                                        return (
+                                                            <p key={i} className="mb-2">
+                                                                {parts.map((part, j) => 
+                                                                    part.startsWith('**') && part.endsWith('**') 
+                                                                        ? <strong key={j}>{part.slice(2, -2)}</strong> 
+                                                                        : part
+                                                                )}
+                                                            </p>
+                                                        );
+                                                    })}
+                                                </div>
+                                            )}
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <div className="bg-white rounded-xl shadow-sm p-4">
+                                    <h3 className="font-semibold text-gray-800 mb-4 ml-2">{t.orgChartTitle}</h3>
+                                    <div className="h-80 w-full">
+                                        <ResponsiveContainer width="100%" height="100%">
+                                            <BarChart
+                                                data={orgStats}
+                                                margin={{ top: 30, right: 30, left: 0, bottom: 5 }}
+                                            >
+                                                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#e5e7eb" />
+                                                <XAxis dataKey="name" tick={{fontSize: 12}} />
+                                                <YAxis domain={[0, maxScore + 1]} />
+                                                <Tooltip 
+                                                    contentStyle={{borderRadius: '8px', border: 'none', boxShadow: '0 4px 6px -1px rgb(0 0 0 / 0.1)'}}
+                                                />
+                                                <Legend />
+                                                <Bar dataKey="Pre_test" name={t.preTestName} fill="#fbbf24" radius={[4, 4, 0, 0]} label={{ position: 'top', fill: '#4b5563', fontSize: 12, fontWeight: 600 }} />
+                                                <Bar dataKey="Post_test" name={t.postTestName} fill="#22c55e" radius={[4, 4, 0, 0]} label={{ position: 'top', fill: '#4b5563', fontSize: 12, fontWeight: 600 }} />
+                                            </BarChart>
+                                        </ResponsiveContainer>
+                                    </div>
+                                </div>
+                            </div>
+                        )}
+                    </div>
+                </div>
+            );
+        };
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+</body>
+</html>
